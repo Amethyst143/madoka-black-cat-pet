@@ -254,23 +254,18 @@ class BlackCatPetWindow(QWidget):
         self._hotkey_registered = bool(ok)
 
     def _apply_win32_click_through(self, enabled: bool) -> None:
-        """Toggle WS_EX_TRANSPARENT directly on our Win32 HWND without destroying the window."""
+        """Toggle ONLY WS_EX_TRANSPARENT on an already-shown Qt translucent HWND."""
+        if not self.isVisible():
+            return
         hwnd = wintypes.HWND(self._own_hwnd())
         ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         if enabled:
-            new_style = ex_style | WS_EX_LAYERED | WS_EX_TRANSPARENT
+            new_style = ex_style | WS_EX_TRANSPARENT
         else:
-            new_style = (ex_style | WS_EX_LAYERED) & ~WS_EX_TRANSPARENT
-        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, new_style)
-        user32.SetWindowPos(
-            hwnd,
-            0,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
-        )
+            new_style = ex_style & ~WS_EX_TRANSPARENT
+        if new_style != ex_style:
+            user32.SetWindowLongW(hwnd, GWL_EXSTYLE, new_style)
+        self.update()
 
     # ------------------------------------------------------------------
     # Window flags, sizing, and multi-monitor DPI coordinate helpers
@@ -286,7 +281,8 @@ class BlackCatPetWindow(QWidget):
         self.setWindowFlags(flags)
         if not initial:
             self.show()
-        self._apply_win32_click_through(self.config.click_through)
+            if self.config.click_through:
+                QTimer.singleShot(0, lambda: self._apply_win32_click_through(True))
 
     def _current_screen(self):
         center = self.frameGeometry().center()
@@ -312,7 +308,7 @@ class BlackCatPetWindow(QWidget):
 
     def _update_geometry_for_scale(self) -> None:
         sprite = self.animator.sprite_px
-        width = max(sprite, 210)
+        width = max(sprite, 248)
         height = sprite + BUBBLE_HEADSPACE
         old_bottom = self.y() + self.height()
         old_cx = self.x() + self.width() // 2
@@ -856,7 +852,7 @@ class BlackCatPetWindow(QWidget):
         self._apply_win32_click_through(enabled)
         self._sync_tray_menu_state()
         if enabled:
-            self.say("鼠标穿透已开启（Ctrl+Alt+P 可关闭）", 2800)
+            self.say("穿透已开启（Ctrl+Alt+P 关）", 2800)
             self.tray.showMessage(
                 "桌面黑猫 · 鼠标穿透已开启",
                 "按快捷键 Ctrl+Alt+P，或点击右下角托盘小黑猫图标即可随时关闭！",
@@ -864,7 +860,7 @@ class BlackCatPetWindow(QWidget):
                 3500,
             )
         else:
-            self.say("鼠标穿透已关闭，可以继续摸我啦喵~ ♥", 2400)
+            self.say("穿透已关闭，可以摸我啦 ♥", 2400)
 
     def toggle_bubbles(self, enabled: bool) -> None:
         self.config.show_bubbles = enabled

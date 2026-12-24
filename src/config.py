@@ -1,4 +1,4 @@
-"""Persistent configuration for the black cat desktop pet."""
+"""Persistent configuration for the Madoka-inspired black cat desktop pet."""
 
 from __future__ import annotations
 
@@ -17,8 +17,11 @@ class PetConfig:
     click_through: bool = False
     show_ribbon: bool = False
     show_bubbles: bool = True
+    chase_cursor: bool = False
+    perch_windows: bool = True
     affection: int = 0
     last_x: int | None = None
+    last_fortune_date: str = ""
 
     @classmethod
     def load(cls) -> "PetConfig":

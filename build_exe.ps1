@@ -1,4 +1,4 @@
-# One-click build script for MadokaBlackCat.exe
+﻿# One-click build script for MadokaBlackCat.exe (v2.0 Cel-Shaded Edition)
 $ErrorActionPreference = "Stop"
 
 $py = ".\.venv\Scripts\python.exe"
@@ -6,10 +6,7 @@ if (-not (Test-Path $py)) {
     throw "Virtual environment not found. Run: python -m venv .venv; .\.venv\Scripts\pip install -r requirements.txt"
 }
 
-Write-Host "1/2 Regenerating pixel-art sprites and icon..."
-& $py tools\generate_sprites.py
-
-Write-Host "2/2 Building standalone Windows .exe with PyInstaller..."
+Write-Host "1/2 Building standalone Windows .exe with PyInstaller..."
 & $py -m PyInstaller `
     --noconfirm `
     --clean `
@@ -34,6 +31,11 @@ Write-Host "2/2 Building standalone Windows .exe with PyInstaller..."
     --exclude-module PySide6.QtCharts `
     main.py
 
+Write-Host "2/2 Packaging friend-ready release\MadokaBlackCat.zip..."
+Compress-Archive -Path "dist\MadokaBlackCat.exe", "release\使用说明.txt" -DestinationPath "release\MadokaBlackCat.zip" -Force
+
 $exe = Get-Item "dist\MadokaBlackCat.exe"
-$mb = [math]::Round($exe.Length / 1MB, 2)
-Write-Host "Build succeeded: $($exe.FullName) ($mb MB)"
+$zip = Get-Item "release\MadokaBlackCat.zip"
+Write-Host "Build succeeded:"
+Write-Host "  EXE: $($exe.FullName) ($([math]::Round($exe.Length / 1MB, 2)) MB)"
+Write-Host "  ZIP: $($zip.FullName) ($([math]::Round($zip.Length / 1MB, 2)) MB)"

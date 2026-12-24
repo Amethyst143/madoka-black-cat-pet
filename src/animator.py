@@ -1,4 +1,4 @@
-"""Sprite sheet slicing, nearest-neighbor scaling, and horizontal flip caching."""
+"""Sprite sheet slicing, crisp high-quality scaling, and horizontal flip caching."""
 
 from __future__ import annotations
 
@@ -7,23 +7,23 @@ from PySide6.QtGui import QPixmap, QTransform
 
 from src.resources import resource_path
 
-FRAME_SIZE = 32
-ANIMATIONS = ("idle", "walk", "sleep", "drag", "happy", "eat", "groom")
+ANIMATIONS = ("idle", "walk", "sleep", "drag", "happy", "eat", "groom", "chase")
 
 # Milliseconds per frame for each animation
 FRAME_DURATIONS_MS: dict[str, int] = {
-    "idle": 420,
-    "walk": 140,
-    "sleep": 650,
-    "drag": 130,
-    "happy": 180,
+    "idle": 340,
+    "walk": 165,
+    "sleep": 560,
+    "drag": 150,
+    "happy": 210,
     "eat": 240,
     "groom": 280,
+    "chase": 115,
 }
 
 
 class CatAnimator:
-    """Loads pixel-art sprite sheets and serves crisp scaled QPixmap frames."""
+    """Loads square-frame cel-shaded sprite sheets and serves smooth scaled QPixmap frames."""
 
     def __init__(self, scale: float = 1.0, show_ribbon: bool = False) -> None:
         self._raw_frames: dict[str, dict[str, list[QPixmap]]] = {}
@@ -45,16 +45,18 @@ class CatAnimator:
                 sheet = QPixmap(str(sheet_path))
                 if sheet.isNull():
                     raise FileNotFoundError(f"Missing sprite sheet: {sheet_path}")
-                count = max(1, sheet.width() // FRAME_SIZE)
+                # Horizontal strip of square frames (frame_size == sheet.height())
+                frame_size = sheet.height()
+                count = max(1, sheet.width() // frame_size)
                 frames = [
-                    sheet.copy(i * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE)
+                    sheet.copy(i * frame_size, 0, frame_size, frame_size)
                     for i in range(count)
                 ]
                 self._raw_frames[variant][anim] = frames
 
     @property
     def sprite_px(self) -> int:
-        return int(round(128 * self.scale))
+        return int(round(140 * self.scale))
 
     def set_scale(self, scale: float) -> None:
         if scale != self.scale:
@@ -96,7 +98,7 @@ class CatAnimator:
                     size,
                     size,
                     Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.FastTransformation,
+                    Qt.TransformationMode.SmoothTransformation,
                 )
                 scaled_list.append(scaled)
             self._scaled_cache[key] = scaled_list

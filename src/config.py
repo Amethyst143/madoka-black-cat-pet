@@ -38,6 +38,8 @@ class PetConfig:
         cfg = cls(**filtered)
         if cfg.scale not in (0.75, 1.0, 1.5, 2.0):
             cfg.scale = 1.0
+        # Always start interactive on launch so users are never stuck in click-through mode
+        cfg.click_through = False
         return cfg
 
     def save(self) -> None:

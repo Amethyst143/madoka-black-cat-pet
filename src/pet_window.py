@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ctypes
+from ctypes import wintypes
 import math
 import random
 import sys
@@ -9,7 +11,7 @@ import time
 import winreg
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -38,9 +40,44 @@ from src.state_machine import PetState, PetStateMachine
 from src.window_tracker import (
     WindowBounds,
     find_perch_window_below,
-    get_foreground_perch_target,
+    get_topmost_perch_target,
     get_window_bounds,
 )
+
+user32 = ctypes.windll.user32
+GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_LAYERED = 0x00080000
+SWP_NOMOVE = 0x0002
+SWP_NOSIZE = 0x0001
+SWP_NOZORDER = 0x0004
+SWP_FRAMECHANGED = 0x0020
+
+WM_HOTKEY = 0x0312
+MOD_ALT = 0x0001
+MOD_CONTROL = 0x0002
+MOD_NOREPEAT = 0x4000
+VK_P = 0x50
+HOTKEY_CLICK_THROUGH_ID = 0xC471
+
+
+class _WinHotkeyFilter(QAbstractNativeEventFilter):
+    """Listens for global Windows WM_HOTKEY (Ctrl+Alt+P) to toggle click-through anytime."""
+
+    def __init__(self, on_toggle) -> None:
+        super().__init__()
+        self._on_toggle = on_toggle
+
+    def nativeEventFilter(self, eventType, message):
+        try:
+            if eventType in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+                msg = wintypes.MSG.from_address(int(message))
+                if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_CLICK_THROUGH_ID:
+                    self._on_toggle()
+                    return True, 0
+        except Exception:
+            pass
+        return False, 0
 
 TICK_MS = 33  # ~30 FPS
 BUBBLE_HEADSPACE = 48
@@ -188,12 +225,52 @@ class BlackCatPetWindow(QWidget):
         self._update_geometry_for_scale()
         self._place_initial_position()
         self._setup_tray()
+        self._setup_global_hotkey()
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._on_tick)
         self._timer.start(TICK_MS)
 
         self.say(get_time_greeting(), 3400)
+
+    # ------------------------------------------------------------------
+    # Global hotkey (Ctrl+Alt+P) & Win32 click-through helper
+    # ------------------------------------------------------------------
+
+    def _setup_global_hotkey(self) -> None:
+        self._hotkey_registered = False
+        self._hotkey_filter = _WinHotkeyFilter(
+            lambda: self.toggle_click_through(not self.config.click_through)
+        )
+        app = QApplication.instance()
+        if app is not None:
+            app.installNativeEventFilter(self._hotkey_filter)
+        ok = user32.RegisterHotKey(
+            None,
+            HOTKEY_CLICK_THROUGH_ID,
+            MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+            VK_P,
+        )
+        self._hotkey_registered = bool(ok)
+
+    def _apply_win32_click_through(self, enabled: bool) -> None:
+        """Toggle WS_EX_TRANSPARENT directly on our Win32 HWND without destroying the window."""
+        hwnd = wintypes.HWND(self._own_hwnd())
+        ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        if enabled:
+            new_style = ex_style | WS_EX_LAYERED | WS_EX_TRANSPARENT
+        else:
+            new_style = (ex_style | WS_EX_LAYERED) & ~WS_EX_TRANSPARENT
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, new_style)
+        user32.SetWindowPos(
+            hwnd,
+            0,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+        )
 
     # ------------------------------------------------------------------
     # Window flags, sizing, and multi-monitor DPI coordinate helpers
@@ -206,11 +283,10 @@ class BlackCatPetWindow(QWidget):
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
         if self.config.always_on_top:
             flags |= Qt.WindowType.WindowStaysOnTopHint
-        if self.config.click_through:
-            flags |= Qt.WindowType.WindowTransparentForInput
         self.setWindowFlags(flags)
         if not initial:
             self.show()
+        self._apply_win32_click_through(self.config.click_through)
 
     def _current_screen(self):
         center = self.frameGeometry().center()
@@ -312,22 +388,28 @@ class BlackCatPetWindow(QWidget):
 
     def _perch_bounds_logical(self, bounds: WindowBounds) -> tuple[int, int, int]:
         """Convert physical window bounds to logical (left_x, right_x, perch_y)."""
+        area = self._current_work_area()
         lx, ly = self._phys_to_logical(bounds.left, bounds.top)
         rx, _ = self._phys_to_logical(bounds.right, bounds.bottom)
-        # Tiny 4px visual sink so paws rest snugly on the window title bar edge
-        perch_y = ly - self.height() + 5
+        # Tiny visual overlap so paws sit snugly on the window titlebar, clamped inside screen top
+        raw_y = ly - self.height() + 6
+        min_visible_y = area.top() - BUBBLE_HEADSPACE + 4
+        perch_y = max(min_visible_y, raw_y)
         return lx, rx, perch_y
 
     def _can_perch_on_bounds(self, bounds: WindowBounds) -> bool:
         area = self._current_work_area()
         _, ly = self._phys_to_logical(bounds.left, bounds.top)
-        # Needs headroom above the window so the kitty isn't clipped off-screen
-        return ly >= area.top() + int(self.animator.sprite_px * 0.55)
+        _, by = self._phys_to_logical(bounds.right, bounds.bottom)
+        # Reject only windows that span the full work area height (fullscreen/borderless-max)
+        if ly <= area.top() + 4 and by >= area.bottom() - 4:
+            return False
+        return True
 
     def hop_onto_active_window(self) -> None:
-        target = get_foreground_perch_target(self._own_hwnd())
+        target = get_topmost_perch_target(self._own_hwnd())
         if target is None or not self._can_perch_on_bounds(target):
-            self.say("请先打开一个非全屏窗口再叫我跳上去喵~", 2600)
+            self.say("请先打开一个非最大化/非全屏窗口再叫我跳上去喵~", 2800)
             return
         self._attach_to_window(target, announce=True)
 
@@ -520,7 +602,8 @@ class BlackCatPetWindow(QWidget):
         bw = min(self.width() - 4, text_w + pad_x * 2)
         bh = text_h + pad_y * 2
         bx = (self.width() - bw) // 2
-        by = max(2, sprite_top_y - bh - 4)
+        min_by = max(2, self._current_work_area().top() - self.y() + 4)
+        by = max(min_by, sprite_top_y - bh - 4)
 
         alpha = 242 if self._bubble_ms > 350 else int(242 * (self._bubble_ms / 350.0))
         bg = QColor(26, 24, 38, alpha)
@@ -765,16 +848,23 @@ class BlackCatPetWindow(QWidget):
         self._apply_window_flags()
 
     def toggle_click_through(self, enabled: bool) -> None:
+        if enabled == self.config.click_through:
+            self._apply_win32_click_through(enabled)
+            return
         self.config.click_through = enabled
-        self.config.save()
-        self._apply_window_flags()
+        # Do not persist click_through=True so restarting never traps the user
+        self._apply_win32_click_through(enabled)
+        self._sync_tray_menu_state()
         if enabled:
+            self.say("鼠标穿透已开启（Ctrl+Alt+P 可关闭）", 2800)
             self.tray.showMessage(
                 "桌面黑猫 · 鼠标穿透已开启",
-                "鼠标点击现在会穿透小猫，右键托盘图标可随时关闭。",
+                "按快捷键 Ctrl+Alt+P，或点击右下角托盘小黑猫图标即可随时关闭！",
                 QSystemTrayIcon.MessageIcon.Information,
-                2800,
+                3500,
             )
+        else:
+            self.say("鼠标穿透已关闭，可以继续摸我啦喵~ ♥", 2400)
 
     def toggle_bubbles(self, enabled: bool) -> None:
         self.config.show_bubbles = enabled
@@ -838,7 +928,7 @@ class BlackCatPetWindow(QWidget):
         top_act.toggled.connect(self.toggle_always_on_top)
         menu.addAction(top_act)
 
-        through_act = QAction("鼠标穿透（工作不误触）", menu, checkable=True)
+        through_act = QAction("鼠标穿透（Ctrl+Alt+P 开关）", menu, checkable=True)
         through_act.setChecked(self.config.click_through)
         through_act.toggled.connect(self.toggle_click_through)
         menu.addAction(through_act)
@@ -874,22 +964,125 @@ class BlackCatPetWindow(QWidget):
         self.setWindowIcon(icon)
 
         self.tray = QSystemTrayIcon(icon, self)
-        self.tray.setToolTip("魔法少女小圆风 · 赛璐璐小黑猫")
+        self.tray.setToolTip("魔法少女小圆风 · 赛璐璐小黑猫（Ctrl+Alt+P 开关鼠标穿透）")
         self.tray.activated.connect(self._on_tray_activated)
 
-        tray_menu = QMenu(self)
-        tray_menu.aboutToShow.connect(lambda: self._populate_menu(tray_menu))
-        self.tray.setContextMenu(tray_menu)
+        # Persistent top-level tray menu (no parent=self, never cleared in aboutToShow!)
+        # Avoids the Windows Qt6 bug where clearing a tray menu inside aboutToShow drops clicks.
+        self._tray_menu = QMenu()
+
+        self._tray_unlock_act = QAction("🔓 关闭鼠标穿透（恢复互动）", self._tray_menu)
+        self._tray_unlock_act.triggered.connect(lambda: self.toggle_click_through(False))
+        self._tray_menu.addAction(self._tray_unlock_act)
+
+        self._tray_affection_act = QAction("♥ 好感度: 0", self._tray_menu)
+        self._tray_affection_act.setEnabled(False)
+        self._tray_menu.addAction(self._tray_affection_act)
+        self._tray_menu.addSeparator()
+
+        self._tray_menu.addAction("抽今日猫猫运势签 ✨", self.open_daily_fortune)
+        self._tray_menu.addAction("喂小鱼干 🐟", self.feed_cat)
+        self._tray_menu.addAction("摸摸头 🐾", self.pet_cat)
+        self._tray_sleep_act = QAction("哄它睡觉 💤", self._tray_menu)
+        self._tray_sleep_act.triggered.connect(self.toggle_sleep)
+        self._tray_menu.addAction(self._tray_sleep_act)
+        self._tray_menu.addSeparator()
+
+        self._tray_chase_act = QAction("逗猫模式（追着鼠标跑）", self._tray_menu, checkable=True)
+        self._tray_chase_act.triggered.connect(self.toggle_chase_cursor)
+        self._tray_menu.addAction(self._tray_chase_act)
+
+        self._tray_perch_btn = QAction("跳到当前软件窗口顶上", self._tray_menu)
+        self._tray_perch_btn.triggered.connect(self._on_tray_perch_btn)
+        self._tray_menu.addAction(self._tray_perch_btn)
+
+        self._tray_perch_act = QAction("允许拖拽趴在窗口顶边", self._tray_menu, checkable=True)
+        self._tray_perch_act.triggered.connect(self.toggle_perch_windows)
+        self._tray_menu.addAction(self._tray_perch_act)
+        self._tray_menu.addSeparator()
+
+        self._tray_ribbon_act = QAction("戴上小圆粉色蝴蝶结 🎀", self._tray_menu, checkable=True)
+        self._tray_ribbon_act.triggered.connect(self.toggle_ribbon)
+        self._tray_menu.addAction(self._tray_ribbon_act)
+
+        self._tray_bubble_act = QAction("显示气泡台词", self._tray_menu, checkable=True)
+        self._tray_bubble_act.triggered.connect(self.toggle_bubbles)
+        self._tray_menu.addAction(self._tray_bubble_act)
+
+        self._tray_top_act = QAction("始终置顶", self._tray_menu, checkable=True)
+        self._tray_top_act.triggered.connect(self.toggle_always_on_top)
+        self._tray_menu.addAction(self._tray_top_act)
+
+        self._tray_through_act = QAction("鼠标穿透（Ctrl+Alt+P 开关）", self._tray_menu, checkable=True)
+        self._tray_through_act.triggered.connect(self.toggle_click_through)
+        self._tray_menu.addAction(self._tray_through_act)
+
+        size_menu = self._tray_menu.addMenu("小猫大小")
+        self._tray_size_actions: list[tuple[float, QAction]] = []
+        size_group = QActionGroup(size_menu)
+        size_group.setExclusive(True)
+        for label, val in [
+            ("小 (0.75x)", 0.75),
+            ("标准 (1.0x)", 1.0),
+            ("大 (1.5x)", 1.5),
+            ("超大 (2.0x)", 2.0),
+        ]:
+            act = QAction(label, size_menu, checkable=True)
+            act.triggered.connect(lambda checked=False, v=val: self.set_scale(v))
+            size_group.addAction(act)
+            size_menu.addAction(act)
+            self._tray_size_actions.append((val, act))
+
+        self._tray_menu.addSeparator()
+        self._tray_autostart_act = QAction("开机自启", self._tray_menu, checkable=True)
+        self._tray_autostart_act.triggered.connect(lambda checked: set_autostart(checked))
+        self._tray_menu.addAction(self._tray_autostart_act)
+
+        self._tray_menu.addAction("召回到屏幕中央", self.summon_to_center)
+        self._tray_menu.addSeparator()
+        self._tray_menu.addAction("退出", self._quit_app)
+
+        self._tray_menu.aboutToShow.connect(self._sync_tray_menu_state)
+        self._sync_tray_menu_state()
+        self.tray.setContextMenu(self._tray_menu)
         self.tray.show()
+
+    def _on_tray_perch_btn(self) -> None:
+        if self._perched_hwnd is not None:
+            self._detach_from_window(say_oops=False)
+        else:
+            self.hop_onto_active_window()
+
+    def _sync_tray_menu_state(self) -> None:
+        self._tray_unlock_act.setVisible(self.config.click_through)
+        self._tray_affection_act.setText(f"♥ 好感度: {self.config.affection}")
+        self._tray_sleep_act.setText("叫醒小猫" if self.fsm.state == PetState.SLEEP else "哄它睡觉 💤")
+        self._tray_chase_act.setChecked(self.config.chase_cursor)
+        self._tray_perch_btn.setText("跳回任务栏" if self._perched_hwnd is not None else "跳到当前软件窗口顶上")
+        self._tray_perch_act.setChecked(self.config.perch_windows)
+        self._tray_ribbon_act.setChecked(self.config.show_ribbon)
+        self._tray_bubble_act.setChecked(self.config.show_bubbles)
+        self._tray_top_act.setChecked(self.config.always_on_top)
+        self._tray_through_act.setChecked(self.config.click_through)
+        self._tray_autostart_act.setChecked(is_autostart_enabled())
+        for val, act in self._tray_size_actions:
+            act.setChecked(abs(self.config.scale - val) < 0.01)
 
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason in (
             QSystemTrayIcon.ActivationReason.Trigger,
             QSystemTrayIcon.ActivationReason.DoubleClick,
         ):
-            self.summon_to_center()
+            if self.config.click_through:
+                # One-click escape from click-through mode!
+                self.toggle_click_through(False)
+            else:
+                self.summon_to_center()
 
     def _quit_app(self) -> None:
+        if getattr(self, "_hotkey_registered", False):
+            user32.UnregisterHotKey(None, HOTKEY_CLICK_THROUGH_ID)
+            self._hotkey_registered = False
         self._save_position()
         if self._fortune_dialog is not None:
             self._fortune_dialog.close()

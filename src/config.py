@@ -14,9 +14,9 @@ CONFIG_FILE = "config.json"
 class PetConfig:
     scale: float = 1.0
     always_on_top: bool = True
-    click_through: bool = False
     show_ribbon: bool = False
     show_bubbles: bool = True
+    sound_enabled: bool = True
     chase_cursor: bool = False
     perch_windows: bool = True
     affection: int = 0
@@ -38,8 +38,6 @@ class PetConfig:
         cfg = cls(**filtered)
         if cfg.scale not in (0.75, 1.0, 1.5, 2.0):
             cfg.scale = 1.0
-        # Always start interactive on launch so users are never stuck in click-through mode
-        cfg.click_through = False
         return cfg
 
     def save(self) -> None:

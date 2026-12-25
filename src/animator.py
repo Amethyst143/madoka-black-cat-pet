@@ -1,4 +1,4 @@
-"""Sprite sheet slicing, crisp high-quality scaling, and horizontal flip caching."""
+"""Sprite sheet slicing, high-quality scaling, and horizontal flip caching (supports 10 animations incl. perch & stretch)."""
 
 from __future__ import annotations
 
@@ -7,27 +7,28 @@ from PySide6.QtGui import QPixmap, QTransform
 
 from src.resources import resource_path
 
-ANIMATIONS = ("idle", "walk", "sleep", "drag", "happy", "eat", "groom", "chase")
+ANIMATIONS = ("idle", "walk", "chase", "sleep", "drag", "happy", "eat", "groom", "perch", "stretch")
 
-# Milliseconds per frame for each animation
 FRAME_DURATIONS_MS: dict[str, int] = {
-    "idle": 340,
+    "idle": 320,
     "walk": 165,
-    "sleep": 560,
-    "drag": 150,
-    "happy": 210,
-    "eat": 240,
-    "groom": 280,
-    "chase": 115,
+    "chase": 135,
+    "sleep": 520,
+    "drag": 140,
+    "happy": 190,
+    "eat": 210,
+    "groom": 250,
+    "perch": 320,
+    "stretch": 215,
 }
 
 
 class CatAnimator:
-    """Loads square-frame cel-shaded sprite sheets and serves smooth scaled QPixmap frames."""
+    """Loads cel-shaded sprite sheets (160x160 square + 184x128 wide liquid-perch) and serves smooth frames."""
 
     def __init__(self, scale: float = 1.0, show_ribbon: bool = False) -> None:
         self._raw_frames: dict[str, dict[str, list[QPixmap]]] = {}
-        self._scaled_cache: dict[tuple[str, str, int, int], list[QPixmap]] = {}
+        self._scaled_cache: dict[tuple[str, str, int, int, int], list[QPixmap]] = {}
         self.scale = scale
         self.show_ribbon = show_ribbon
 
@@ -45,22 +46,28 @@ class CatAnimator:
                 sheet = QPixmap(str(sheet_path))
                 if sheet.isNull():
                     raise FileNotFoundError(f"Missing sprite sheet: {sheet_path}")
-                # Horizontal strip of square frames (frame_size == sheet.height())
-                frame_size = sheet.height()
-                count = max(1, sheet.width() // frame_size)
-                frames = [
-                    sheet.copy(i * frame_size, 0, frame_size, frame_size)
-                    for i in range(count)
-                ]
+                frame_w = 184 if anim == "perch" else sheet.height()
+                frame_h = sheet.height()
+                count = max(1, sheet.width() // frame_w)
+                frames = [sheet.copy(i * frame_w, 0, frame_w, frame_h) for i in range(count)]
                 self._raw_frames[variant][anim] = frames
+
+    @property
+    def sprite_width(self) -> int:
+        base_w = 172 if self._current_anim == "perch" else 140
+        return int(round(base_w * self.scale))
+
+    @property
+    def sprite_height(self) -> int:
+        base_h = 120 if self._current_anim == "perch" else 140
+        return int(round(base_h * self.scale))
 
     @property
     def sprite_px(self) -> int:
         return int(round(140 * self.scale))
 
     def set_scale(self, scale: float) -> None:
-        if scale != self.scale:
-            self.scale = scale
+        self.scale = scale
 
     def set_ribbon(self, enabled: bool) -> None:
         self.show_ribbon = enabled
@@ -84,9 +91,10 @@ class CatAnimator:
 
     def current_pixmap(self, direction: int = 1) -> QPixmap:
         variant = self._variant()
-        size = self.sprite_px
+        w = self.sprite_width
+        h = self.sprite_height
         facing = 1 if direction >= 0 else -1
-        key = (variant, self._current_anim, size, facing)
+        key = (variant, self._current_anim, w, h, facing)
         cached = self._scaled_cache.get(key)
         if cached is None:
             raw_list = self._raw_frames[variant][self._current_anim]
@@ -95,8 +103,7 @@ class CatAnimator:
             for pm in raw_list:
                 base = pm if facing == 1 else pm.transformed(flip)
                 scaled = base.scaled(
-                    size,
-                    size,
+                    w, h,
                     Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation,
                 )

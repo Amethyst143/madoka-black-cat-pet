@@ -1,0 +1,84 @@
+name: Build macOS App and Attach to Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing GitHub Release tag to attach MadokaBlackCat-macOS.zip to"
+        required: true
+        default: "v3.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PySide6 and PyInstaller
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install PySide6 pyinstaller
+
+      - name: Convert assets/icon.png into macOS icon.icns
+        run: |
+          mkdir -p build_icon.iconset
+          sips -z 16 16     assets/icon.png --out build_icon.iconset/icon_16x16.png
+          sips -z 32 32     assets/icon.png --out build_icon.iconset/icon_16x16@2x.png
+          sips -z 32 32     assets/icon.png --out build_icon.iconset/icon_32x32.png
+          sips -z 64 64     assets/icon.png --out build_icon.iconset/icon_32x32@2x.png
+          sips -z 128 128   assets/icon.png --out build_icon.iconset/icon_128x128.png
+          sips -z 256 256   assets/icon.png --out build_icon.iconset/icon_128x128@2x.png
+          sips -z 256 256   assets/icon.png --out build_icon.iconset/icon_256x256.png
+          sips -z 512 512   assets/icon.png --out build_icon.iconset/icon_256x256@2x.png
+          iconutil -c icns build_icon.iconset -o assets/icon.icns
+
+      - name: Build native macOS .app bundle
+        run: |
+          python3 -m PyInstaller \
+            --noconfirm \
+            --clean \
+            --windowed \
+            --onedir \
+            --name "MadokaBlackCat" \
+            --icon "assets/icon.icns" \
+            --add-data "assets:assets" \
+            --osx-bundle-identifier "com.amethyst143.madokablackcat" \
+            --exclude-module PIL \
+            --exclude-module tkinter \
+            --exclude-module PySide6.QtWebEngineCore \
+            --exclude-module PySide6.QtWebEngineWidgets \
+            --exclude-module PySide6.QtWebChannel \
+            --exclude-module PySide6.QtQml \
+            --exclude-module PySide6.QtQuick \
+            --exclude-module PySide6.QtQuickWidgets \
+            --exclude-module PySide6.Qt3DCore \
+            --exclude-module PySide6.QtMultimedia \
+            --exclude-module PySide6.QtNetwork \
+            --exclude-module PySide6.QtSql \
+            --exclude-module PySide6.QtPdf \
+            --exclude-module PySide6.QtCharts \
+            main.py
+
+      - name: Package MadokaBlackCat-macOS.zip
+        run: |
+          mkdir -p mac_pkg
+          cp -R dist/MadokaBlackCat.app mac_pkg/
+          cp docs/Mac使用说明.txt mac_pkg/
+          cd mac_pkg
+          ditto -c -k --sequesterRsrc . ../MadokaBlackCat-macOS.zip
+          ls -lh ../MadokaBlackCat-macOS.zip
+
+      - name: Upload MadokaBlackCat-macOS.zip to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ inputs.release_tag }}" MadokaBlackCat-macOS.zip --clobber

@@ -13,30 +13,30 @@ class PetState(str, Enum):
     WALK = "walk"
     SLEEP = "sleep"
     GROOM = "groom"
+    PERCH = "perch"
     DRAGGED = "drag"
     FALL = "fall"
     HAPPY = "happy"
     EAT = "eat"
     CHASE = "chase"
+    STRETCH = "stretch"
 
 
-# Timed state durations (in milliseconds)
 STATE_DURATIONS_MS: dict[PetState, tuple[int, int]] = {
     PetState.IDLE: (3200, 6800),
     PetState.WALK: (2600, 5800),
-    PetState.SLEEP: (8000, 16000),
+    PetState.SLEEP: (8500, 16500),
     PetState.GROOM: (2600, 4200),
-    PetState.HAPPY: (2200, 2800),
+    PetState.HAPPY: (2100, 2700),
     PetState.EAT: (2800, 3500),
+    PetState.STRETCH: (1720, 1720),
 }
 
 
 class PetStateMachine:
-    """Handles state transitions, facing direction, and autonomous timers."""
-
     def __init__(self) -> None:
         self.state: PetState = PetState.IDLE
-        self.direction: int = 1  # 1 = right, -1 = left
+        self.direction: int = 1
         self._remaining_ms: int = self._roll_duration(PetState.IDLE)
 
     def _roll_duration(self, state: PetState) -> int:
@@ -45,7 +45,7 @@ class PetStateMachine:
 
     def set_state(self, new_state: PetState, duration_ms: int | None = None) -> None:
         self.state = new_state
-        if new_state in (PetState.DRAGGED, PetState.FALL, PetState.CHASE):
+        if new_state in (PetState.DRAGGED, PetState.FALL, PetState.CHASE, PetState.PERCH):
             self._remaining_ms = 0
         else:
             self._remaining_ms = (
@@ -55,8 +55,7 @@ class PetStateMachine:
             self.direction = random.choice([-1, 1])
 
     def update(self, dt_ms: int) -> bool:
-        """Advance state timer. Returns True if an autonomous transition occurred."""
-        if self.state in (PetState.DRAGGED, PetState.FALL, PetState.CHASE):
+        if self.state in (PetState.DRAGGED, PetState.FALL, PetState.CHASE, PetState.PERCH):
             return False
         self._remaining_ms -= dt_ms
         if self._remaining_ms > 0:
@@ -78,14 +77,13 @@ class PetStateMachine:
             )[0]
         elif self.state == PetState.SLEEP:
             next_state = random.choices(
-                [PetState.IDLE, PetState.GROOM, PetState.SLEEP],
-                weights=[45, 20, 35 if is_late_night() else 20],
+                [PetState.STRETCH, PetState.GROOM, PetState.SLEEP],
+                weights=[48, 20, 32 if is_late_night() else 20],
             )[0]
+        elif self.state == PetState.STRETCH:
+            next_state = PetState.IDLE
         else:
-            next_state = random.choices(
-                [PetState.IDLE, PetState.WALK],
-                weights=[72, 28],
-            )[0]
+            next_state = random.choices([PetState.IDLE, PetState.WALK], weights=[72, 28])[0]
         self.set_state(next_state)
 
     @property

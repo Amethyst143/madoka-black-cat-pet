@@ -20,6 +20,8 @@ namespace MadokaBlackCat
         public bool PerchWindows { get; set; }
         public bool AlwaysOnTop { get; set; }
         public int Affection { get; set; }
+        public int SelectedStage { get; set; }
+        public int MaxUnlockedStage { get; set; }
         public double? LastX { get; set; }
         public string LastFortuneDate { get; set; }
 
@@ -33,8 +35,23 @@ namespace MadokaBlackCat
             PerchWindows = true;
             AlwaysOnTop = true;
             Affection = 0;
+            SelectedStage = 0;
+            MaxUnlockedStage = 0;
             LastX = null;
             LastFortuneDate = "";
+        }
+
+        public static int StageForAffection(int affection)
+        {
+            if (affection >= 200) return 2;
+            if (affection >= 100) return 1;
+            return 0;
+        }
+
+        public static int NextThresholdFor(int maxStage)
+        {
+            if (maxStage <= 0) return 100;
+            return 200;
         }
 
         private static string ConfigPath
@@ -67,6 +84,9 @@ namespace MadokaBlackCat
                 cfg.PerchWindows = ReadBool(json, "perch_windows", true);
                 cfg.AlwaysOnTop = ReadBool(json, "always_on_top", true);
                 cfg.Affection = ReadInt(json, "affection", 0);
+                int byAff = StageForAffection(cfg.Affection);
+                cfg.MaxUnlockedStage = Math.Max(byAff, Math.Max(0, Math.Min(2, ReadInt(json, "max_unlocked_stage", byAff))));
+                cfg.SelectedStage = Math.Max(0, Math.Min(cfg.MaxUnlockedStage, ReadInt(json, "selected_stage", cfg.MaxUnlockedStage)));
                 cfg.LastX = ReadNullableDouble(json, "last_x");
                 cfg.LastFortuneDate = ReadString(json, "last_fortune_date", "");
             }
@@ -88,6 +108,8 @@ namespace MadokaBlackCat
                 sb.AppendLine("  \"perch_windows\": " + (PerchWindows ? "true" : "false") + ",");
                 sb.AppendLine("  \"always_on_top\": " + (AlwaysOnTop ? "true" : "false") + ",");
                 sb.AppendLine("  \"affection\": " + Affection.ToString(CultureInfo.InvariantCulture) + ",");
+                sb.AppendLine("  \"selected_stage\": " + SelectedStage.ToString(CultureInfo.InvariantCulture) + ",");
+                sb.AppendLine("  \"max_unlocked_stage\": " + MaxUnlockedStage.ToString(CultureInfo.InvariantCulture) + ",");
                 sb.AppendLine("  \"last_x\": " + (LastX.HasValue ? LastX.Value.ToString("0", CultureInfo.InvariantCulture) : "null") + ",");
                 sb.AppendLine("  \"last_fortune_date\": \"" + EscapeJson(LastFortuneDate ?? "") + "\"");
                 sb.AppendLine("}");

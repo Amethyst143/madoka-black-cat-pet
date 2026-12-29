@@ -36,11 +36,13 @@ namespace MadokaBlackCat
 
         public bool ShowRibbon { get; set; }
         public double Scale { get; set; }
+        public int Stage { get; set; }
 
-        public CatAnimator(double scale, bool showRibbon)
+        public CatAnimator(double scale, bool showRibbon, int stage)
         {
             Scale = scale;
             ShowRibbon = showRibbon;
+            Stage = Math.Max(0, Math.Min(2, stage));
             LoadAll();
         }
 
@@ -62,14 +64,21 @@ namespace MadokaBlackCat
 
         private void LoadAll()
         {
-            foreach (string variant in new[] { "cat", "cat_ribbon" })
+            var asm = Assembly.GetExecutingAssembly();
+            foreach (string variant in new[] { "cat", "cat_ribbon", "bigcat", "bigcat_ribbon", "tiger", "tiger_ribbon" })
             {
                 foreach (string anim in Animations)
                 {
                     string resName = variant + "_" + anim + ".png";
+                    if (asm.GetManifestResourceInfo(resName) == null)
+                    {
+                        string fallback = (anim == "chase") ? "walk" : "happy";
+                        _frames[variant + "/" + anim] = _frames[variant + "/" + fallback];
+                        continue;
+                    }
                     BitmapImage sheet = LoadEmbeddedPng(resName);
 
-                    // perch.png is 4 wide liquid-cat frames (184x128 each); others are square frames (160x160)
+                    // perch.png is wide liquid-cat frames (184x128 each); others are square frames (160x160)
                     int frameW = (anim == "perch") ? 184 : sheet.PixelHeight;
                     int frameH = sheet.PixelHeight;
                     int count = Math.Max(1, sheet.PixelWidth / frameW);
@@ -83,6 +92,28 @@ namespace MadokaBlackCat
                     }
                     _frames[variant + "/" + anim] = list;
                 }
+            }
+        }
+
+        private static string VariantPrefix(int stage, bool ribbon)
+        {
+            string basePrefix = (stage == 2) ? "tiger" : (stage == 1 ? "bigcat" : "cat");
+            return ribbon ? (basePrefix + "_ribbon") : basePrefix;
+        }
+
+        public BitmapSource GetIdlePreview(int stage, bool ribbon)
+        {
+            string key = VariantPrefix(stage, ribbon) + "/idle";
+            return _frames[key][0];
+        }
+
+        public double StageScaleFactor
+        {
+            get
+            {
+                if (Stage == 2) return 1.22;
+                if (Stage == 1) return 1.14;
+                return 1.0;
             }
         }
 
@@ -121,7 +152,7 @@ namespace MadokaBlackCat
             get
             {
                 double baseW = (_currentAnim == "perch") ? 172.0 : 140.0;
-                return Math.Round(baseW * Scale);
+                return Math.Round(baseW * Scale * StageScaleFactor);
             }
         }
 
@@ -130,13 +161,13 @@ namespace MadokaBlackCat
             get
             {
                 double baseH = (_currentAnim == "perch") ? 120.0 : 140.0;
-                return Math.Round(baseH * Scale);
+                return Math.Round(baseH * Scale * StageScaleFactor);
             }
         }
 
         private BitmapSource[] CurrentArray()
         {
-            string key = (ShowRibbon ? "cat_ribbon/" : "cat/") + _currentAnim;
+            string key = VariantPrefix(Stage, ShowRibbon) + "/" + _currentAnim;
             return _frames[key];
         }
     }

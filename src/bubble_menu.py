@@ -22,7 +22,7 @@ class _MoreCard(QFrame):
         self._pet = pet
         self._menu = menu_win
         self._accent = accent
-        self.setFixedWidth(220)
+        self.setFixedWidth(248)
         self.setStyleSheet(
             f"QFrame {{ background-color: rgba(26, 24, 42, 245); "
             f"border: 1.6px solid {accent}; border-radius: 16px; }}"
@@ -41,6 +41,64 @@ class _MoreCard(QFrame):
         hdr.addStretch(1)
         hdr.addWidget(aff)
         lay.addLayout(hdr)
+
+        lay.addWidget(self._divider())
+
+        # Mystery growth progress + unlocked stage switcher ("防止怀念小时候")
+        max_stage = pet.config.max_unlocked_stage
+        cur_stage = pet.config.selected_stage
+        cur_aff = pet.config.affection
+
+        prog_hdr = QHBoxLayout()
+        if max_stage < 2:
+            target = pet.config.next_threshold_for(max_stage)
+            pl = QLabel("🌱 下一阶段形态：???")
+            pl.setStyleSheet("color: #ECE8F8; font-size: 11.5px; font-weight: 600; border: none; background: transparent;")
+            pn = QLabel(f"{min(cur_aff, target)} / {target}")
+            pn.setStyleSheet(f"color: {accent}; font-size: 11px; border: none; background: transparent;")
+            prog_hdr.addWidget(pl)
+            prog_hdr.addStretch(1)
+            prog_hdr.addWidget(pn)
+            lay.addLayout(prog_hdr)
+
+            track = QFrame()
+            track.setFixedHeight(6)
+            track.setStyleSheet("background: rgba(255,255,255,30); border: none; border-radius: 3px;")
+            fill = QFrame(track)
+            pct = max(0.0, min(1.0, cur_aff / float(target)))
+            fill.setFixedHeight(6)
+            fill.setFixedWidth(max(6 if pct > 0 else 0, int(round(216 * pct))))
+            fill.setStyleSheet(f"background: {accent}; border: none; border-radius: 3px;")
+            lay.addWidget(track)
+        else:
+            pl = QLabel("👑 全部成长形态已解锁")
+            pl.setStyleSheet(f"color: {accent}; font-size: 11.5px; font-weight: 600; border: none; background: transparent;")
+            pn = QLabel("MAX")
+            pn.setStyleSheet("color: #FFE49E; font-size: 11px; font-weight: 700; border: none; background: transparent;")
+            prog_hdr.addWidget(pl)
+            prog_hdr.addStretch(1)
+            prog_hdr.addWidget(pn)
+            lay.addLayout(prog_hdr)
+
+        st_row = QHBoxLayout()
+        st_row.setSpacing(4)
+        for idx, label, req in [(0, "🐱 小黑猫", 0), (1, "🐈 大黑猫", 100), (2, "🐯 黑老虎", 200)]:
+            unlocked = idx <= max_stage
+            selected = unlocked and (cur_stage == idx)
+            sb = QPushButton(label if unlocked else "🔒 ???")
+            sb.setEnabled(unlocked)
+            sb.setToolTip("点击切换形态" if unlocked else f"好感度达到 {req} 自动解锁")
+            sb.setCursor(Qt.CursorShape.PointingHandCursor if unlocked else Qt.CursorShape.ArrowCursor)
+            bg = accent if selected else ("rgba(255,255,255,28)" if unlocked else "rgba(255,255,255,14)")
+            fg = "#161222" if selected else ("#ECE8F8" if unlocked else "#807C94")
+            sb.setStyleSheet(
+                f"QPushButton {{ background: {bg}; color: {fg}; border: none; border-radius: 8px; "
+                f"padding: 4px 0px; font-size: 11px; font-weight: {'700' if selected else '400'}; }}"
+            )
+            if unlocked:
+                sb.clicked.connect(lambda _=False, s=idx: (menu_win.close(), pet.set_stage(s)))
+            st_row.addWidget(sb)
+        lay.addLayout(st_row)
 
         lay.addWidget(self._divider())
         lay.addLayout(self._toggle_row("💬 显示气泡台词", pet.config.show_bubbles, pet.toggle_bubbles))
@@ -128,8 +186,8 @@ class BubbleMenuWindow(QWidget):
     """Frameless transparent radial floating bubble menu around the cat."""
 
     RING_W = 380
-    RING_H = 265
-    MORE_W = 224
+    RING_H = 355
+    MORE_W = 252
 
     def __init__(self, pet, open_more: bool = False) -> None:
         super().__init__(None)
@@ -143,7 +201,7 @@ class BubbleMenuWindow(QWidget):
         self.setFixedSize(self.RING_W + self.MORE_W + 16, self.RING_H + 30)
 
         accent = "#FF86B8" if pet.config.show_ribbon else "#FFD648"
-        cx, cy = self.RING_W // 2, 152
+        cx, cy = self.RING_W // 2, 190
 
         is_sleeping = pet.is_sleeping
         is_perched = pet.is_perched

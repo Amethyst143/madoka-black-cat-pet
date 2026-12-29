@@ -78,6 +78,18 @@ def _silence(dur: float) -> list[float]:
     return [0.0] * int(SAMPLE_RATE * dur)
 
 
+def _synth_chime(dur: float, freq: float) -> list[float]:
+    n = int(SAMPLE_RATE * dur)
+    out = [0.0] * n
+    for i in range(n):
+        sec = i / SAMPLE_RATE
+        t = i / n
+        env = min(1.0, t / 0.08) * math.exp(-t * 3.8)
+        sig = 0.72 * math.sin(2.0 * math.pi * freq * sec) + 0.28 * math.sin(4.0 * math.pi * freq * sec)
+        out[i] = sig * env * 0.45
+    return out
+
+
 def _synth_meow(
     dur: float,
     f_start: float,
@@ -88,11 +100,12 @@ def _synth_meow(
     trill_depth: float = 0.0,
     f1: tuple[float, float, float] = (520.0, 1120.0, 580.0),
     f2: tuple[float, float, float] = (2500.0, 1880.0, 1220.0),
+    formant_scale: float = 1.0,
 ) -> list[float]:
     n = int(SAMPLE_RATE * dur)
     out = [0.0] * n
     bp1, bp2, bp3, lp = _Biquad(), _Biquad(), _Biquad(), _Biquad()
-    lp.set_lowpass(3600.0, 0.8)
+    lp.set_lowpass(3600.0 * max(0.75, formant_scale), 0.8)
     f3 = (3350.0, 2950.0, 2600.0)
     phase = 0.0
     rng = random.Random(1337)
@@ -119,9 +132,9 @@ def _synth_meow(
         src = glottal + (rng.uniform(-1.0, 1.0) * 0.05)
 
         if (i & 15) == 0:
-            bp1.set_bandpass(_curve(t, *f1, 0.40), 4.4)
-            bp2.set_bandpass(_curve(t, *f2, 0.42), 5.4)
-            bp3.set_bandpass(_curve(t, *f3, 0.42), 6.0)
+            bp1.set_bandpass(_curve(t, *f1, 0.40) * formant_scale, 4.4)
+            bp2.set_bandpass(_curve(t, *f2, 0.42) * formant_scale, 5.4)
+            bp3.set_bandpass(_curve(t, *f3, 0.42) * formant_scale, 6.0)
 
         y = lp.process(1.65 * bp1.process(src) + 1.15 * bp2.process(src) + 0.45 * bp3.process(src))
         if t < 0.13:
@@ -134,21 +147,23 @@ def _synth_meow(
     return _normalize(out, 0.74)
 
 
-def _synth_purr(dur: float = 1.15) -> list[float]:
+def _synth_purr(dur: float = 1.15, stage: int = 0) -> list[float]:
     n = int(SAMPLE_RATE * dur)
     out = [0.0] * n
     bp, lp = _Biquad(), _Biquad()
-    bp.set_bandpass(160.0, 2.0)
-    lp.set_lowpass(440.0, 0.7)
+    base_freq = 34.0 if stage == 2 else (44.0 if stage == 1 else 54.0)
+    flutter_hz = 21.0 if stage == 2 else (24.0 if stage == 1 else 26.5)
+    bp.set_bandpass(120.0 if stage == 2 else 160.0, 2.0)
+    lp.set_lowpass(360.0 if stage == 2 else 440.0, 0.7)
     rng = random.Random(42)
     for i in range(n):
         sec = i / SAMPLE_RATE
         t = i / n
-        flutter = 0.52 + 0.48 * math.sin(2.0 * math.pi * 26.5 * sec)
+        flutter = 0.52 + 0.48 * math.sin(2.0 * math.pi * flutter_hz * sec)
         breath = 0.72 + 0.28 * math.sin(2.0 * math.pi * 1.25 * sec)
         rumble = (
-            0.45 * math.sin(2.0 * math.pi * 54.0 * sec)
-            + 0.25 * math.sin(2.0 * math.pi * 81.0 * sec)
+            0.45 * math.sin(2.0 * math.pi * base_freq * sec)
+            + 0.25 * math.sin(2.0 * math.pi * (base_freq * 1.5) * sec)
             + 0.85 * bp.process(rng.uniform(-1.0, 1.0))
         )
         env = min(1.0, t / 0.15) * min(1.0, (1.0 - t) / 0.20)
@@ -165,33 +180,52 @@ def _synth_crunch(dur: float = 0.075, seed: int = 19) -> list[float]:
 
 
 class KittenVoice:
-    """Plays procedurally synthesized young-kitten voices natively on macOS (afplay) and Windows (winsound)."""
+    """Plays procedurally synthesized stage-evolving cat/tiger voices natively on macOS and Windows."""
 
-    def __init__(self, enabled: bool = True) -> None:
+    def __init__(self, enabled: bool = True, stage: int = 0) -> None:
         self.enabled = enabled
+        self.stage = max(0, min(2, stage))
         self._lock = threading.Lock()
         self._tmp_dir = tempfile.mkdtemp(prefix="madokacat_voice_")
 
+    def _base_pitch(self) -> float:
+        if self.stage == 2:
+            return 0.68
+        if self.stage == 1:
+            return 0.94
+        return KITTEN_BASE_PITCH
+
+    def _formant_scale(self) -> float:
+        if self.stage == 2:
+            return 0.76
+        if self.stage == 1:
+            return 0.90
+        return 1.0
+
     def _pitch(self) -> float:
-        return KITTEN_BASE_PITCH * random.uniform(0.955, 1.045)
+        return self._base_pitch() * random.uniform(0.955, 1.045)
 
     def play_pet(self) -> None:
         if not self.enabled:
             return
-        p = self._pitch()
-        self._play_async(lambda: _synth_meow(0.46, 540 * p, 830 * p, 565 * p, 0.36))
+        p, fs, st = self._pitch(), self._formant_scale(), self.stage
+        if st == 2:
+            self._play_async(lambda: _synth_meow(0.52, 460 * p, 720 * p, 420 * p, 0.34, 26.0, 22.0, formant_scale=fs))
+        else:
+            self._play_async(lambda: _synth_meow(0.46, 540 * p, 830 * p, 565 * p, 0.36, formant_scale=fs))
 
     def play_purr(self) -> None:
         if not self.enabled:
             return
-        self._play_async(lambda: _synth_purr(1.15))
+        st = self.stage
+        self._play_async(lambda: _synth_purr(1.15, st))
 
     def play_eat(self) -> None:
         if not self.enabled:
             return
-        p = self._pitch()
+        p, fs = self._pitch(), self._formant_scale()
         self._play_async(
-            lambda: _synth_meow(0.24, 620 * p, 900 * p, 720 * p, 0.45)
+            lambda: _synth_meow(0.24, 620 * p, 900 * p, 720 * p, 0.45, formant_scale=fs)
             + _silence(0.05)
             + _synth_crunch(0.075, 19)
             + _silence(0.065)
@@ -203,28 +237,53 @@ class KittenVoice:
     def play_trill(self) -> None:
         if not self.enabled:
             return
-        p = self._pitch()
-        self._play_async(lambda: _synth_meow(0.44, 550 * p, 950 * p, 840 * p, 0.58, 30.0, 28.0))
+        p, fs = self._pitch(), self._formant_scale()
+        self._play_async(lambda: _synth_meow(0.44, 550 * p, 950 * p, 840 * p, 0.58, 30.0, 28.0, formant_scale=fs))
 
     def play_sleepy(self) -> None:
         if not self.enabled:
             return
-        p = self._pitch() * 0.94
+        p, fs = self._pitch() * 0.94, self._formant_scale()
         self._play_async(
             lambda: _synth_meow(
                 0.58, 480 * p, 590 * p, 395 * p, 0.28,
                 f1=(460.0, 860.0, 500.0), f2=(2150.0, 1580.0, 1080.0),
+                formant_scale=fs,
             )
         )
 
     def play_playful(self) -> None:
         if not self.enabled:
             return
-        p = self._pitch()
+        p, fs, st = self._pitch(), self._formant_scale(), self.stage
+        if st == 2:
+            self._play_async(
+                lambda: _synth_meow(0.22, 520 * p, 780 * p, 520 * p, 0.45, 28.0, 26.0, formant_scale=fs)
+                + _silence(0.04)
+                + _synth_meow(0.32, 620 * p, 840 * p, 380 * p, 0.32, 24.0, 24.0, formant_scale=fs)
+            )
+        else:
+            self._play_async(
+                lambda: _synth_meow(0.18, 660 * p, 920 * p, 780 * p, 0.50, formant_scale=fs)
+                + _silence(0.035)
+                + _synth_meow(0.25, 780 * p, 980 * p, 540 * p, 0.34, formant_scale=fs)
+            )
+
+    def play_evolve_fanfare(self) -> None:
+        if not self.enabled:
+            return
+        p, fs, st = self._base_pitch(), self._formant_scale(), self.stage
         self._play_async(
-            lambda: _synth_meow(0.18, 660 * p, 920 * p, 780 * p, 0.50)
-            + _silence(0.035)
-            + _synth_meow(0.25, 780 * p, 980 * p, 540 * p, 0.34)
+            lambda: _synth_chime(0.11, 523.25)
+            + _synth_chime(0.11, 659.25)
+            + _synth_chime(0.11, 783.99)
+            + _synth_chime(0.22, 1046.50)
+            + _silence(0.06)
+            + (
+                _synth_meow(0.58, 440 * p, 780 * p, 390 * p, 0.38, 26.0, 28.0, formant_scale=fs)
+                if st == 2
+                else _synth_meow(0.50, 560 * p, 920 * p, 640 * p, 0.46, 28.0, 22.0, formant_scale=fs)
+            )
         )
 
     def _play_async(self, builder) -> None:

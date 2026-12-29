@@ -26,11 +26,12 @@ FRAME_DURATIONS_MS: dict[str, int] = {
 class CatAnimator:
     """Loads cel-shaded sprite sheets (160x160 square + 184x128 wide liquid-perch) and serves smooth frames."""
 
-    def __init__(self, scale: float = 1.0, show_ribbon: bool = False) -> None:
+    def __init__(self, scale: float = 1.0, show_ribbon: bool = False, stage: int = 0) -> None:
         self._raw_frames: dict[str, dict[str, list[QPixmap]]] = {}
         self._scaled_cache: dict[tuple[str, str, int, int, int], list[QPixmap]] = {}
         self.scale = scale
         self.show_ribbon = show_ribbon
+        self.stage = max(0, min(2, stage))
 
         self._current_anim = "idle"
         self._frame_index = 0
@@ -39,7 +40,7 @@ class CatAnimator:
         self._load_all_sheets()
 
     def _load_all_sheets(self) -> None:
-        for variant in ("cat", "cat_ribbon"):
+        for variant in ("cat", "cat_ribbon", "bigcat", "bigcat_ribbon", "tiger", "tiger_ribbon"):
             self._raw_frames[variant] = {}
             for anim in ANIMATIONS:
                 sheet_path = resource_path("assets", variant, f"{anim}.png")
@@ -52,25 +53,44 @@ class CatAnimator:
                 frames = [sheet.copy(i * frame_w, 0, frame_w, frame_h) for i in range(count)]
                 self._raw_frames[variant][anim] = frames
 
+    @staticmethod
+    def _variant_for(stage: int, ribbon: bool) -> str:
+        base = "tiger" if stage == 2 else ("bigcat" if stage == 1 else "cat")
+        return f"{base}_ribbon" if ribbon else base
+
+    def get_idle_preview(self, stage: int, ribbon: bool) -> QPixmap:
+        return self._raw_frames[self._variant_for(stage, ribbon)]["idle"][0]
+
+    @property
+    def stage_scale_factor(self) -> float:
+        if self.stage == 2:
+            return 1.22
+        if self.stage == 1:
+            return 1.14
+        return 1.0
+
     @property
     def sprite_width(self) -> int:
         base_w = 172 if self._current_anim == "perch" else 140
-        return int(round(base_w * self.scale))
+        return int(round(base_w * self.scale * self.stage_scale_factor))
 
     @property
     def sprite_height(self) -> int:
         base_h = 120 if self._current_anim == "perch" else 140
-        return int(round(base_h * self.scale))
+        return int(round(base_h * self.scale * self.stage_scale_factor))
 
     @property
     def sprite_px(self) -> int:
-        return int(round(140 * self.scale))
+        return int(round(140 * self.scale * self.stage_scale_factor))
 
     def set_scale(self, scale: float) -> None:
         self.scale = scale
 
     def set_ribbon(self, enabled: bool) -> None:
         self.show_ribbon = enabled
+
+    def set_stage(self, stage: int) -> None:
+        self.stage = max(0, min(2, stage))
 
     def set_animation(self, anim: str) -> None:
         if anim not in ANIMATIONS:
@@ -113,4 +133,4 @@ class CatAnimator:
         return cached[self._frame_index % len(cached)]
 
     def _variant(self) -> str:
-        return "cat_ribbon" if self.show_ribbon else "cat"
+        return self._variant_for(self.stage, self.show_ribbon)

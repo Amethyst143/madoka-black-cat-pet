@@ -18,10 +18,12 @@ namespace MadokaBlackCat
         private SoundPlayer _player;
 
         public bool Enabled { get; set; }
+        public int Stage { get; set; }
 
         public KittenVoice()
         {
             Enabled = true;
+            Stage = 0;
         }
 
         private sealed class Biquad
@@ -68,31 +70,54 @@ namespace MadokaBlackCat
             }
         }
 
+        private double StageBasePitch()
+        {
+            if (Stage == 2) return 0.68; // Adorable fierce black tiger-cub register
+            if (Stage == 1) return 0.94; // Gentle grown-up big black cat register
+            return KittenBasePitch;      // 1.20 sweet young kitten register
+        }
+
+        private double StageFormantScale()
+        {
+            if (Stage == 2) return 0.76;
+            if (Stage == 1) return 0.90;
+            return 1.0;
+        }
+
         private double JitterPitch()
         {
-            // Subtle +/- 4.5% organic pitch variation so every meow feels alive
-            return KittenBasePitch * (0.955 + _rng.NextDouble() * 0.09);
+            // Subtle +/- 4.5% organic pitch variation so every meow/roar feels alive
+            return StageBasePitch() * (0.955 + _rng.NextDouble() * 0.09);
         }
 
         public void PlayPet()
         {
             if (!Enabled) return;
             double p = JitterPitch();
-            PlayAsync(() => SynthMeow(0.46, 540 * p, 830 * p, 565 * p, 0.36));
+            double fs = StageFormantScale();
+            int st = Stage;
+            PlayAsync(() =>
+            {
+                if (st == 2)
+                    return SynthMeow(0.52, 460 * p, 720 * p, 420 * p, 0.34, trillHz: 26.0, trillDepth: 22.0, formantScale: fs);
+                return SynthMeow(0.46, 540 * p, 830 * p, 565 * p, 0.36, formantScale: fs);
+            });
         }
 
         public void PlayPurr()
         {
             if (!Enabled) return;
-            PlayAsync(() => SynthPurr(1.15));
+            int st = Stage;
+            PlayAsync(() => SynthPurr(1.15, st));
         }
 
         public void PlayEat()
         {
             if (!Enabled) return;
             double p = JitterPitch();
+            double fs = StageFormantScale();
             PlayAsync(() => Concat(
-                SynthMeow(0.24, 620 * p, 900 * p, 720 * p, 0.45),
+                SynthMeow(0.24, 620 * p, 900 * p, 720 * p, 0.45, formantScale: fs),
                 Silence(0.05),
                 SynthCrunch(0.075, 19),
                 Silence(0.065),
@@ -106,26 +131,60 @@ namespace MadokaBlackCat
         {
             if (!Enabled) return;
             double p = JitterPitch();
-            PlayAsync(() => SynthMeow(0.44, 550 * p, 950 * p, 840 * p, 0.58, trillHz: 30.0, trillDepth: 28.0));
+            double fs = StageFormantScale();
+            PlayAsync(() => SynthMeow(0.44, 550 * p, 950 * p, 840 * p, 0.58, trillHz: 30.0, trillDepth: 28.0, formantScale: fs));
         }
 
         public void PlaySleepy()
         {
             if (!Enabled) return;
             double p = JitterPitch() * 0.94;
+            double fs = StageFormantScale();
             PlayAsync(() => SynthMeow(0.58, 480 * p, 590 * p, 395 * p, 0.28,
                 f1: new[] { 460.0, 860.0, 500.0 },
-                f2: new[] { 2150.0, 1580.0, 1080.0 }));
+                f2: new[] { 2150.0, 1580.0, 1080.0 },
+                formantScale: fs));
         }
 
         public void PlayPlayful()
         {
             if (!Enabled) return;
             double p = JitterPitch();
+            double fs = StageFormantScale();
+            int st = Stage;
+            PlayAsync(() =>
+            {
+                if (st == 2)
+                {
+                    return Concat(
+                        SynthMeow(0.22, 520 * p, 780 * p, 520 * p, 0.45, trillHz: 28.0, trillDepth: 26.0, formantScale: fs),
+                        Silence(0.04),
+                        SynthMeow(0.32, 620 * p, 840 * p, 380 * p, 0.32, trillHz: 24.0, trillDepth: 24.0, formantScale: fs)
+                    );
+                }
+                return Concat(
+                    SynthMeow(0.18, 660 * p, 920 * p, 780 * p, 0.50, formantScale: fs),
+                    Silence(0.035),
+                    SynthMeow(0.25, 780 * p, 980 * p, 540 * p, 0.34, formantScale: fs)
+                );
+            });
+        }
+
+        public void PlayEvolveFanfare()
+        {
+            if (!Enabled) return;
+            double p = StageBasePitch();
+            double fs = StageFormantScale();
+            int st = Stage;
             PlayAsync(() => Concat(
-                SynthMeow(0.18, 660 * p, 920 * p, 780 * p, 0.50),
-                Silence(0.035),
-                SynthMeow(0.25, 780 * p, 980 * p, 540 * p, 0.34)
+                SynthChime(0.11, 523.25),
+                SynthChime(0.11, 659.25),
+                SynthChime(0.11, 783.99),
+                SynthChime(0.22, 1046.50),
+                Silence(0.06),
+                st == 2
+                    ? SynthMeow(0.58, 440 * p, 780 * p, 390 * p, 0.38, trillHz: 26.0, trillDepth: 28.0, formantScale: fs)
+                    : SynthMeow(0.50, 560 * p, 920 * p, 640 * p, 0.46, trillHz: 28.0, trillDepth: 22.0, formantScale: fs)
             ));
         }
 
@@ -204,6 +263,22 @@ namespace MadokaBlackCat
             return res;
         }
 
+        private static float[] SynthChime(double dur, double freq)
+        {
+            int n = (int)(SampleRate * dur);
+            var outBuf = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                double sec = (double)i / SampleRate;
+                double t = (double)i / n;
+                double env = Math.Min(1.0, t / 0.08) * Math.Exp(-t * 3.8);
+                double sig = 0.72 * Math.Sin(2.0 * Math.PI * freq * sec)
+                           + 0.28 * Math.Sin(2.0 * Math.PI * freq * 2.0 * sec);
+                outBuf[i] = (float)(sig * env * 0.45);
+            }
+            return outBuf;
+        }
+
         private static float[] SynthMeow(
             double dur,
             double fStart,
@@ -213,7 +288,8 @@ namespace MadokaBlackCat
             double trillHz = 0.0,
             double trillDepth = 0.0,
             double[] f1 = null,
-            double[] f2 = null)
+            double[] f2 = null,
+            double formantScale = 1.0)
         {
             int n = (int)(SampleRate * dur);
             var outBuf = new float[n];
@@ -221,9 +297,9 @@ namespace MadokaBlackCat
             var bp2 = new Biquad();
             var bp3 = new Biquad();
             var lp = new Biquad();
-            lp.SetLowpass(3600.0, 0.8);
+            lp.SetLowpass(3600.0 * Math.Max(0.75, formantScale), 0.8);
 
-            // Slightly brighter kitten vocal tract formants ("萌萌幼猫")
+            // Vocal tract formants scaled smoothly from young kitten -> adult cat -> black tiger
             f1 = f1 ?? new[] { 520.0, 1120.0, 580.0 };
             f2 = f2 ?? new[] { 2500.0, 1880.0, 1220.0 };
             double[] f3 = { 3350.0, 2950.0, 2600.0 };
@@ -256,9 +332,9 @@ namespace MadokaBlackCat
 
                 if ((i & 15) == 0)
                 {
-                    bp1.SetBandpass(SmoothCurve(t, f1[0], f1[1], f1[2], 0.40), 4.4);
-                    bp2.SetBandpass(SmoothCurve(t, f2[0], f2[1], f2[2], 0.42), 5.4);
-                    bp3.SetBandpass(SmoothCurve(t, f3[0], f3[1], f3[2], 0.42), 6.0);
+                    bp1.SetBandpass(SmoothCurve(t, f1[0], f1[1], f1[2], 0.40) * formantScale, 4.4);
+                    bp2.SetBandpass(SmoothCurve(t, f2[0], f2[1], f2[2], 0.42) * formantScale, 5.4);
+                    bp3.SetBandpass(SmoothCurve(t, f3[0], f3[1], f3[2], 0.42) * formantScale, 6.0);
                 }
 
                 double y = 1.65 * bp1.Process(src) + 1.15 * bp2.Process(src) + 0.45 * bp3.Process(src);
@@ -274,25 +350,27 @@ namespace MadokaBlackCat
             return Normalize(outBuf, 0.74f);
         }
 
-        private static float[] SynthPurr(double dur)
+        private static float[] SynthPurr(double dur, int stage)
         {
             int n = (int)(SampleRate * dur);
             var outBuf = new float[n];
             var bp = new Biquad();
             var lp = new Biquad();
-            bp.SetBandpass(160.0, 2.0);
-            lp.SetLowpass(440.0, 0.7);
+            double baseFreq = (stage == 2) ? 34.0 : (stage == 1 ? 44.0 : 54.0);
+            double flutterHz = (stage == 2) ? 21.0 : (stage == 1 ? 24.0 : 26.5);
+            bp.SetBandpass((stage == 2) ? 120.0 : 160.0, 2.0);
+            lp.SetLowpass((stage == 2) ? 360.0 : 440.0, 0.7);
             var rng = new Random(42);
 
             for (int i = 0; i < n; i++)
             {
                 double sec = (double)i / SampleRate;
                 double t = (double)i / n;
-                double flutter = 0.52 + 0.48 * Math.Sin(2.0 * Math.PI * 26.5 * sec);
+                double flutter = 0.52 + 0.48 * Math.Sin(2.0 * Math.PI * flutterHz * sec);
                 double breath = 0.72 + 0.28 * Math.Sin(2.0 * Math.PI * 1.25 * sec);
                 double rumble =
-                    0.45 * Math.Sin(2.0 * Math.PI * 54.0 * sec) +
-                    0.25 * Math.Sin(2.0 * Math.PI * 81.0 * sec) +
+                    0.45 * Math.Sin(2.0 * Math.PI * baseFreq * sec) +
+                    0.25 * Math.Sin(2.0 * Math.PI * (baseFreq * 1.5) * sec) +
                     0.85 * bp.Process(rng.NextDouble() * 2.0 - 1.0);
                 double env = Math.Min(1.0, t / 0.15) * Math.Min(1.0, (1.0 - t) / 0.20);
                 outBuf[i] = (float)(lp.Process(rumble * flutter * breath) * env);

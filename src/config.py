@@ -20,8 +20,22 @@ class PetConfig:
     chase_cursor: bool = False
     perch_windows: bool = True
     affection: int = 0
+    selected_stage: int = 0
+    max_unlocked_stage: int = 0
     last_x: int | None = None
     last_fortune_date: str = ""
+
+    @staticmethod
+    def stage_for_affection(affection: int) -> int:
+        if affection >= 200:
+            return 2
+        if affection >= 100:
+            return 1
+        return 0
+
+    @staticmethod
+    def next_threshold_for(max_stage: int) -> int:
+        return 100 if max_stage <= 0 else 200
 
     @classmethod
     def load(cls) -> "PetConfig":
@@ -38,6 +52,9 @@ class PetConfig:
         cfg = cls(**filtered)
         if cfg.scale not in (0.75, 1.0, 1.5, 2.0):
             cfg.scale = 1.0
+        by_aff = cls.stage_for_affection(cfg.affection)
+        cfg.max_unlocked_stage = max(by_aff, max(0, min(2, int(cfg.max_unlocked_stage))))
+        cfg.selected_stage = max(0, min(cfg.max_unlocked_stage, int(cfg.selected_stage)))
         return cfg
 
     def save(self) -> None:

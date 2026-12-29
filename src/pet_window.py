@@ -24,6 +24,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 from src.animator import CatAnimator
 from src.bubble_menu import BubbleMenuWindow
 from src.config import PetConfig
+from src.evolution_dialog import EvolutionCardDialog
 from src.fortune import (
     get_daily_fortune,
     get_periodic_care_quote,
@@ -70,8 +71,12 @@ class BlackCatPetWindow(QWidget):
         super().__init__()
         self.config = PetConfig.load()
         self.fsm = PetStateMachine()
-        self.voice = KittenVoice(enabled=self.config.sound_enabled)
-        self.animator = CatAnimator(scale=self.config.scale, show_ribbon=self.config.show_ribbon)
+        self.voice = KittenVoice(enabled=self.config.sound_enabled, stage=self.config.selected_stage)
+        self.animator = CatAnimator(
+            scale=self.config.scale,
+            show_ribbon=self.config.show_ribbon,
+            stage=self.config.selected_stage,
+        )
 
         self._vx = 0.0
         self._vy = 0.0
@@ -102,6 +107,7 @@ class BlackCatPetWindow(QWidget):
         self._particles: list[FloatingParticle] = []
         self._bubble_menu: BubbleMenuWindow | None = None
         self._fortune_dialog: FortuneCardDialog | None = None
+        self._evolution_dialog: EvolutionCardDialog | None = None
 
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         if sys.platform != "darwin":
@@ -141,8 +147,9 @@ class BlackCatPetWindow(QWidget):
         return area.bottom() - self.height() + 1
 
     def _update_geometry_for_scale(self) -> None:
-        w = max(int(round(176 * self.config.scale)) + 24, 260)
-        h = int(round(140 * self.config.scale)) + BUBBLE_HEADSPACE + 10
+        eff = self.config.scale * self.animator.stage_scale_factor
+        w = max(int(round(176 * eff)) + 24, 260)
+        h = int(round(140 * eff)) + BUBBLE_HEADSPACE + 10
         old_bottom = self.y() + self.height()
         old_cx = self.x() + self.width() // 2
         self.setFixedSize(w, h)
@@ -238,7 +245,7 @@ class BlackCatPetWindow(QWidget):
                 lx = int(round(bounds.left / dpr))
                 rx = int(round(bounds.right / dpr))
                 ly = int(round(bounds.top / dpr))
-                dangle = int(round(120 * self.config.scale * 0.25))
+                dangle = int(round(120 * self.config.scale * self.animator.stage_scale_factor * 0.25))
                 surface_left = lx
                 surface_right = max(lx, rx - self.width())
                 surface_y = max(area.top() - BUBBLE_HEADSPACE + 4, ly - self.height() + dangle)
@@ -420,13 +427,17 @@ class BlackCatPetWindow(QWidget):
             self._stroke_cooldown_until = now + 2.6
             self._stroke_distance = 0.0
             self._stroke_reversals = 0
-            self.config.affection += 1
-            self.config.save()
-            if not self.is_perched:
-                self.fsm.set_state(PetState.HAPPY, duration_ms=2200)
-            self._spawn_hearts(4)
-            self.voice.play_purr()
-            self.say(random.choice(STROKE_QUOTES), 2200)
+            if not self._add_affection(1):
+                if not self.is_perched:
+                    self.fsm.set_state(PetState.HAPPY, duration_ms=2200)
+                self._spawn_hearts(4)
+                self.voice.play_purr()
+                quotes = (
+                    ["呼噜呼噜…本虎勉强让你rua一会儿 ♥", "咕噜噜…好舒服嗷呜♪"]
+                    if self.config.selected_stage == 2
+                    else STROKE_QUOTES
+                )
+                self.say(random.choice(quotes), 2200)
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self._left_pressed:
@@ -465,10 +476,73 @@ class BlackCatPetWindow(QWidget):
         self._bubble_menu.show()
         self._bubble_menu.activateWindow()
 
+    def _add_affection(self, delta: int) -> bool:
+        self.config.affection += delta
+        unlocked_now = PetConfig.stage_for_affection(self.config.affection)
+        if unlocked_now > self.config.max_unlocked_stage:
+            self.config.max_unlocked_stage = unlocked_now
+            self.config.selected_stage = unlocked_now
+            self.config.save()
+
+            self.animator.set_stage(unlocked_now)
+            self.voice.stage = unlocked_now
+            self._update_geometry_for_scale()
+            area = self._current_work_area()
+            if not self.is_perched:
+                self.move(max(area.left(), min(self.x(), area.right() - self.width() + 1)), self._ground_y(area))
+                self.fsm.set_state(PetState.HAPPY, duration_ms=3400)
+            self._spawn_hearts(12)
+            self.voice.play_evolve_fanfare()
+            self.say(
+                "嗷呜！！进化成奶凶黑色大老虎啦！！✨" if unlocked_now == 2 else "喵呜！！小黑猫长成优雅大黑猫啦！！✨",
+                3600,
+            )
+            self._show_evolution_dialog(unlocked_now)
+            self.update()
+            return True
+        self.config.save()
+        return False
+
+    def _show_evolution_dialog(self, new_stage: int) -> None:
+        if self._evolution_dialog is not None:
+            self._evolution_dialog.close()
+        pm = self.animator.get_idle_preview(new_stage, self.config.show_ribbon)
+        self._evolution_dialog = EvolutionCardDialog(new_stage, pm, ribbon_theme=self.config.show_ribbon)
+        area = self._current_work_area()
+        self._evolution_dialog.adjustSize()
+        dw, dh = self._evolution_dialog.width(), self._evolution_dialog.height()
+        fx = max(area.left() + 12, min(self.x() + (self.width() - dw) // 2, area.right() - dw - 12))
+        fy = self.y() - dh - 10
+        if fy < area.top() + 12:
+            fy = area.center().y() - dh // 2
+        self._evolution_dialog.move(fx, fy)
+        self._evolution_dialog.show()
+        self._evolution_dialog.raise_()
+
+    def set_stage(self, stage: int) -> None:
+        stage = max(0, min(self.config.max_unlocked_stage, stage))
+        self.config.selected_stage = stage
+        self.config.save()
+        self.animator.set_stage(stage)
+        self.voice.stage = stage
+        self._update_geometry_for_scale()
+        area = self._current_work_area()
+        if not self.is_perched:
+            self.move(max(area.left(), min(self.x(), area.right() - self.width() + 1)), self._ground_y(area))
+        self._spawn_hearts(5)
+        self.voice.play_pet()
+        if stage == 0:
+            self.say("变回软萌小黑猫啦~ 怀念小时候喵 ♥", 2400)
+        elif stage == 1:
+            self.say("优雅大黑猫闪亮登场喵♪", 2400)
+        else:
+            self.say("嗷呜！奶凶黑老虎出动啦！", 2400)
+        self.update()
+
     def pet_cat(self) -> None:
         was_sleeping = self.fsm.state == PetState.SLEEP
-        self.config.affection += 1
-        self.config.save()
+        if self._add_affection(1):
+            return
         self._spawn_hearts(3)
         if was_sleeping:
             if not self.is_perched:
@@ -479,25 +553,40 @@ class BlackCatPetWindow(QWidget):
             if not self.is_perched:
                 self.fsm.set_state(PetState.HAPPY)
             self.voice.play_pet()
-            self.say(random.choice(PET_QUOTES), 2200)
+            quotes = (
+                ["嗷呜~ ♥", "本大王勉强让你摸一下！", "呼噜噜…虎头也要摸摸♪", "才不是大猫咪呢嗷呜！"]
+                if self.config.selected_stage == 2
+                else PET_QUOTES
+            )
+            self.say(random.choice(quotes), 2200)
 
     def feed_cat(self) -> None:
-        self.config.affection += 2
-        self.config.save()
+        if self._add_affection(2):
+            return
         if not self.is_perched:
             self.fsm.set_state(PetState.EAT)
         self._spawn_hearts(2)
         self.voice.play_eat()
-        self.say(random.choice(EAT_QUOTES), 2600)
+        quotes = (
+            ["嗷呜！大鱼干真香♪", "嚼嚼嚼…虎虎还要吃！", "幸福的味道 ♥"]
+            if self.config.selected_stage == 2
+            else EAT_QUOTES
+        )
+        self.say(random.choice(quotes), 2600)
 
     def feed_and_pet_combo(self) -> None:
-        self.config.affection += 2
-        self.config.save()
+        if self._add_affection(2):
+            return
         if not self.is_perched:
             self.fsm.set_state(PetState.EAT)
         self._spawn_hearts(4)
         self.voice.play_eat()
-        self.say("一边吃小鱼干一边被摸头好幸福喵 ♥", 2600)
+        self.say(
+            "一边啃鱼干一边被摸头，本虎很满意 ♥"
+            if self.config.selected_stage == 2
+            else "一边吃小鱼干一边被摸头好幸福喵 ♥",
+            2600,
+        )
 
     def toggle_perch_pose(self) -> None:
         if self.is_perched:
@@ -519,7 +608,7 @@ class BlackCatPetWindow(QWidget):
                 self._perched_hwnd = target.hwnd
                 tx = max(lx, min(lx + (rx - lx) // 3 - self.width() // 2, max(lx, rx - self.width())))
                 self._perch_rel_x = tx - lx
-                dangle = int(round(120 * self.config.scale * 0.25))
+                dangle = int(round(120 * self.config.scale * self.animator.stage_scale_factor * 0.25))
                 self.move(tx, max(self._current_work_area().top() - BUBBLE_HEADSPACE + 4, ly - self.height() + dangle))
                 self.fsm.set_state(PetState.PERCH)
                 self.voice.play_sleepy()
@@ -537,8 +626,7 @@ class BlackCatPetWindow(QWidget):
         fortune = get_daily_fortune(today)
         if self.config.last_fortune_date != today:
             self.config.last_fortune_date = today
-            self.config.affection += 2
-            self.config.save()
+            self._add_affection(2)
         if not self.is_perched:
             self.fsm.set_state(PetState.HAPPY, duration_ms=2600)
         self._spawn_hearts(4)
@@ -547,6 +635,8 @@ class BlackCatPetWindow(QWidget):
 
         if self._fortune_dialog is not None:
             self._fortune_dialog.close()
+        if self._evolution_dialog is not None:
+            self._evolution_dialog.close()
         self._fortune_dialog = FortuneCardDialog(fortune, ribbon_theme=self.config.show_ribbon)
         area = self._current_work_area()
         self._fortune_dialog.adjustSize()
@@ -643,5 +733,7 @@ class BlackCatPetWindow(QWidget):
             self._bubble_menu.close()
         if self._fortune_dialog is not None:
             self._fortune_dialog.close()
+        if self._evolution_dialog is not None:
+            self._evolution_dialog.close()
         self.tray.hide()
         QApplication.quit()

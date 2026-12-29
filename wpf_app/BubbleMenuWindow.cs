@@ -22,7 +22,7 @@ namespace MadokaBlackCat
 
         private const double RingWidth = 370;
         private const double RingHeight = 250;
-        private const double MoreCardWidth = 220;
+        private const double MoreCardWidth = 248;
 
         public BubbleMenuWindow(PetWindow pet, bool openMoreImmediately = false)
         {
@@ -35,7 +35,7 @@ namespace MadokaBlackCat
             ShowInTaskbar = false;
             ResizeMode = ResizeMode.NoResize;
             Width = RingWidth + MoreCardWidth + 16;
-            Height = RingHeight + 36;
+            Height = 382;
 
             Color accentColor = pet.Config.ShowRibbon
                 ? Color.FromRgb(255, 134, 184)
@@ -45,9 +45,9 @@ namespace MadokaBlackCat
             _canvas = new Canvas { Background = Brushes.Transparent };
 
             // --- First Ring: 6 cute floating bubbles around the kitty + compact "⚙️ 更多" pill ---
-            // Cat sits visually centered around (cx = 185, cy = 152)
+            // Cat sits visually centered around (cx = 185, cy = 190)
             double cx = RingWidth * 0.5;
-            double cy = 152;
+            double cy = 190;
 
             bool isSleeping = pet.IsSleeping;
             bool isPerched = pet.IsPerched;
@@ -230,6 +230,116 @@ namespace MadokaBlackCat
             };
             hdr.Children.Add(aff);
             stack.Children.Add(hdr);
+            stack.Children.Add(MakeDivider());
+
+            // Growth mystery progress + unlocked stage switcher ("防止怀念小时候")
+            int maxStage = _pet.Config.MaxUnlockedStage;
+            int curStage = _pet.Config.SelectedStage;
+            int curAff = _pet.Config.Affection;
+
+            var progHdr = new DockPanel { Margin = new Thickness(0, 2, 0, 4) };
+            if (maxStage < 2)
+            {
+                int nextTarget = AppConfig.NextThresholdFor(maxStage);
+                progHdr.Children.Add(new TextBlock
+                {
+                    Text = "🌱 下一阶段形态：???",
+                    Foreground = new SolidColorBrush(Color.FromRgb(236, 232, 248)),
+                    FontFamily = new FontFamily("Microsoft YaHei UI"),
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.SemiBold
+                });
+                progHdr.Children.Add(new TextBlock
+                {
+                    Text = Math.Min(curAff, nextTarget) + " / " + nextTarget,
+                    Foreground = accentBrush,
+                    FontFamily = new FontFamily("Microsoft YaHei UI"),
+                    FontSize = 11,
+                    HorizontalAlignment = HorizontalAlignment.Right
+                });
+                stack.Children.Add(progHdr);
+
+                double pct = Math.Max(0.0, Math.Min(1.0, (double)curAff / nextTarget));
+                double barTrackW = MoreCardWidth - 32;
+                var track = new Border
+                {
+                    Height = 6,
+                    CornerRadius = new CornerRadius(3),
+                    Background = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)),
+                    Margin = new Thickness(0, 0, 0, 7),
+                    HorizontalAlignment = HorizontalAlignment.Stretch
+                };
+                track.Child = new Border
+                {
+                    Height = 6,
+                    Width = Math.Max(pct > 0 ? 6 : 0, barTrackW * pct),
+                    CornerRadius = new CornerRadius(3),
+                    Background = accentBrush,
+                    HorizontalAlignment = HorizontalAlignment.Left
+                };
+                stack.Children.Add(track);
+            }
+            else
+            {
+                progHdr.Children.Add(new TextBlock
+                {
+                    Text = "👑 全部成长形态已解锁",
+                    Foreground = accentBrush,
+                    FontFamily = new FontFamily("Microsoft YaHei UI"),
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.SemiBold
+                });
+                progHdr.Children.Add(new TextBlock
+                {
+                    Text = "MAX",
+                    Foreground = new SolidColorBrush(Color.FromRgb(255, 228, 158)),
+                    FontFamily = new FontFamily("Microsoft YaHei UI"),
+                    FontSize = 11,
+                    FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Right
+                });
+                stack.Children.Add(progHdr);
+            }
+
+            var stageGrid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 4) };
+            var stageDefs = new[]
+            {
+                Tuple.Create(0, "🐱 小黑猫", 0),
+                Tuple.Create(1, "🐈 大黑猫", 100),
+                Tuple.Create(2, "🐯 黑老虎", 200)
+            };
+            foreach (var sd in stageDefs)
+            {
+                int idx = sd.Item1;
+                bool unlocked = idx <= maxStage;
+                bool selected = unlocked && (curStage == idx);
+                var stBtn = new Button
+                {
+                    Content = unlocked ? sd.Item2 : "🔒 ???",
+                    Margin = new Thickness(2, 0, 2, 0),
+                    Padding = new Thickness(0, 4.5, 0, 4.5),
+                    Background = selected
+                        ? (Brush)accentBrush
+                        : new SolidColorBrush(Color.FromArgb(unlocked ? (byte)28 : (byte)14, 255, 255, 255)),
+                    Foreground = selected
+                        ? new SolidColorBrush(Color.FromRgb(22, 18, 34))
+                        : (unlocked ? new SolidColorBrush(Color.FromRgb(236, 232, 248)) : new SolidColorBrush(Color.FromRgb(128, 124, 148))),
+                    BorderThickness = new Thickness(0),
+                    FontFamily = new FontFamily("Microsoft YaHei UI"),
+                    FontSize = 11,
+                    FontWeight = selected ? FontWeights.Bold : FontWeights.Normal,
+                    IsEnabled = unlocked,
+                    Cursor = unlocked ? Cursors.Hand : Cursors.Arrow,
+                    ToolTip = unlocked ? "点击切换形态" : ("好感度达到 " + sd.Item3 + " 自动解锁"),
+                    Template = CreatePillTemplate(8)
+                };
+                if (unlocked)
+                {
+                    stBtn.Click += (s, e) => { SafeClose(); _pet.SetStage(idx); };
+                }
+                stageGrid.Children.Add(stBtn);
+            }
+            stack.Children.Add(stageGrid);
             stack.Children.Add(MakeDivider());
 
             // Toggle: Show bubbles

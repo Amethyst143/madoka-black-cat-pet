@@ -105,6 +105,7 @@ namespace MadokaBlackCat
         private Forms.NotifyIcon _tray;
         private BubbleMenuWindow _bubbleMenu;
         private FortunePopupWindow _fortunePopup;
+        private EvolutionPopupWindow _evolutionPopup;
 
         private sealed class ParticleItem
         {
@@ -126,8 +127,8 @@ namespace MadokaBlackCat
         public PetWindow()
         {
             Config = AppConfig.Load();
-            Voice = new KittenVoice { Enabled = Config.SoundEnabled };
-            _animator = new CatAnimator(Config.Scale, Config.ShowRibbon);
+            Voice = new KittenVoice { Enabled = Config.SoundEnabled, Stage = Config.SelectedStage };
+            _animator = new CatAnimator(Config.Scale, Config.ShowRibbon, Config.SelectedStage);
 
             Title = AppConfig.AppName;
             WindowStyle = WindowStyle.None;
@@ -263,8 +264,9 @@ namespace MadokaBlackCat
 
         private void UpdateGeometryForScale(bool keepAnchored)
         {
-            double spriteW = Math.Max(140.0 * Config.Scale, 176.0 * Config.Scale);
-            double spriteH = 140.0 * Config.Scale;
+            double effScale = Config.Scale * _animator.StageScaleFactor;
+            double spriteW = Math.Max(140.0 * effScale, 176.0 * effScale);
+            double spriteH = 140.0 * effScale;
             double newW = Math.Max(spriteW + 28, 268);
             double newH = spriteH + BubbleHeadspace + 12;
 
@@ -467,7 +469,7 @@ namespace MadokaBlackCat
             rightX = b.Right / dpi;
             double winTop = b.Top / dpi;
 
-            double danglePx = Math.Round(120.0 * Config.Scale * 0.25);
+            double danglePx = Math.Round(120.0 * Config.Scale * _animator.StageScaleFactor * 0.25);
             double rawTop = winTop - Height + danglePx;
             double minVisibleTop = wa.Top - BubbleHeadspace + 4;
             perchTop = Math.Max(minVisibleTop, rawTop);
@@ -946,13 +948,17 @@ namespace MadokaBlackCat
                 _strokeCooldownUntil = now + 2600;
                 _strokeDistance = 0;
                 _strokeReversals = 0;
-                Config.Affection++;
-                Config.Save();
-                if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy, 2200);
-                TriggerSquish(1.08, 0.92, -4.0, (_rng.Next(2) == 0 ? -4.0 : 4.0));
-                SpawnHearts(4);
-                Voice.PlayPurr();
-                Say(FortuneService.Pick("呼噜呼噜…好舒服喵 ♥", "再多摸摸我嘛~ ♥", "咪呜…要融化啦♪"), 2200);
+                bool evolved = AddAffection(1);
+                if (!evolved)
+                {
+                    if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy, 2200);
+                    TriggerSquish(1.08, 0.92, -4.0, (_rng.Next(2) == 0 ? -4.0 : 4.0));
+                    SpawnHearts(4);
+                    Voice.PlayPurr();
+                    Say(Config.SelectedStage == 2
+                        ? FortuneService.Pick("呼噜呼噜…本虎勉强让你rua一会儿 ♥", "咕噜噜…好舒服嗷呜♪")
+                        : FortuneService.Pick("呼噜呼噜…好舒服喵 ♥", "再多摸摸我嘛~ ♥", "咪呜…要融化啦♪"), 2200);
+                }
             }
         }
 
@@ -1016,12 +1022,86 @@ namespace MadokaBlackCat
             _bubbleMenu.Activate();
         }
 
+        private bool AddAffection(int delta)
+        {
+            Config.Affection += delta;
+            int unlockedNow = AppConfig.StageForAffection(Config.Affection);
+            if (unlockedNow > Config.MaxUnlockedStage)
+            {
+                Config.MaxUnlockedStage = unlockedNow;
+                Config.SelectedStage = unlockedNow;
+                Config.Save();
+
+                _animator.Stage = unlockedNow;
+                Voice.Stage = unlockedNow;
+                UpdateGeometryForScale(true);
+                Rect wa = CurrentWorkArea();
+                if (_perchedHwnd == IntPtr.Zero)
+                {
+                    Left = Math.Max(wa.Left, Math.Min(Left, wa.Right - Width));
+                    Top = GroundTop(wa);
+                }
+                if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy, 3400);
+                TriggerSquish(0.86, 1.18, -14.0, 6.0);
+                SpawnHearts(12);
+                Voice.PlayEvolveFanfare();
+                Say(unlockedNow == 2
+                    ? "嗷呜！！进化成奶凶黑色大老虎啦！！✨"
+                    : "喵呜！！小黑猫长成优雅大黑猫啦！！✨", 3600);
+                RenderSprite(0.016);
+                ShowEvolutionPopup(unlockedNow);
+                return true;
+            }
+            Config.Save();
+            return false;
+        }
+
+        private void ShowEvolutionPopup(int newStage)
+        {
+            if (_evolutionPopup != null)
+            {
+                try { _evolutionPopup.Close(); } catch { }
+            }
+            var preview = _animator.GetIdlePreview(newStage, Config.ShowRibbon);
+            _evolutionPopup = new EvolutionPopupWindow(newStage, preview, Config.ShowRibbon);
+            Rect wa = CurrentWorkArea();
+            double fx = Math.Max(wa.Left + 12, Math.Min(Left + (Width - _evolutionPopup.Width) * 0.5, wa.Right - _evolutionPopup.Width - 12));
+            double fy = Top - 320;
+            if (fy < wa.Top + 12) fy = wa.Top + (wa.Height - 320) * 0.5;
+            _evolutionPopup.Left = fx;
+            _evolutionPopup.Top = fy;
+            _evolutionPopup.Show();
+            _evolutionPopup.Activate();
+        }
+
+        public void SetStage(int stage)
+        {
+            stage = Math.Max(0, Math.Min(Config.MaxUnlockedStage, stage));
+            Config.SelectedStage = stage;
+            Config.Save();
+            _animator.Stage = stage;
+            Voice.Stage = stage;
+            UpdateGeometryForScale(true);
+            Rect wa = CurrentWorkArea();
+            if (_perchedHwnd == IntPtr.Zero)
+            {
+                Left = Math.Max(wa.Left, Math.Min(Left, wa.Right - Width));
+                Top = GroundTop(wa);
+            }
+            TriggerSquish(0.90, 1.12, -9.0, 4.0);
+            SpawnHearts(5);
+            Voice.PlayPet();
+            if (stage == 0) Say("变回软萌小黑猫啦~ 怀念小时候喵 ♥", 2400);
+            else if (stage == 1) Say("优雅大黑猫闪亮登场喵♪", 2400);
+            else Say("嗷呜！奶凶黑老虎出动啦！", 2400);
+            RenderSprite(0.016);
+        }
+
         public void PetCat()
         {
             bool wasSleeping = (_state == PetState.Sleep);
-            Config.Affection++;
-            Config.Save();
-            if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy);
+            bool evolved = AddAffection(1);
+            if (evolved) return;
             TriggerSquish(0.92, 1.09, -7.0, (_rng.Next(2) == 0 ? -4.5 : 4.5));
             SpawnHearts(3);
             if (wasSleeping)
@@ -1034,30 +1114,37 @@ namespace MadokaBlackCat
             {
                 if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy);
                 Voice.PlayPet();
-                Say(FortuneService.Pick("喵~ ♥", "呼噜呼噜…", "摸摸头真舒服喵", "才不是丘比呢喵！", "蹭蹭你~"), 2200);
+                if (Config.SelectedStage == 2)
+                    Say(FortuneService.Pick("嗷呜~ ♥", "本大王勉强让你摸一下！", "呼噜噜…虎头也要摸摸♪", "才不是大猫咪呢嗷呜！"), 2200);
+                else
+                    Say(FortuneService.Pick("喵~ ♥", "呼噜呼噜…", "摸摸头真舒服喵", "才不是丘比呢喵！", "蹭蹭你~"), 2200);
             }
         }
 
         public void FeedCat()
         {
-            Config.Affection += 2;
-            Config.Save();
+            bool evolved = AddAffection(2);
+            if (evolved) return;
             if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Eat);
             TriggerSquish(1.07, 0.93, -3.0, -2.5);
             SpawnHearts(2);
             Voice.PlayEat();
-            Say(FortuneService.Pick("小鱼干真好吃♪", "嚼嚼嚼…喵！", "幸福的味道 ♥", "还要一条小鱼干~"), 2600);
+            Say(Config.SelectedStage == 2
+                ? FortuneService.Pick("嗷呜！大鱼干真香♪", "嚼嚼嚼…虎虎还要吃！", "幸福的味道 ♥")
+                : FortuneService.Pick("小鱼干真好吃♪", "嚼嚼嚼…喵！", "幸福的味道 ♥", "还要一条小鱼干~"), 2600);
         }
 
         public void FeedAndPetCombo()
         {
-            Config.Affection += 2;
-            Config.Save();
+            bool evolved = AddAffection(2);
+            if (evolved) return;
             if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Eat);
             TriggerSquish(1.08, 0.92, -5.0, 3.0);
             SpawnHearts(4);
             Voice.PlayEat();
-            Say(FortuneService.Pick("一边吃小鱼干一边被摸头好幸福喵 ♥", "嚼嚼嚼…最喜欢你啦♪"), 2600);
+            Say(Config.SelectedStage == 2
+                ? FortuneService.Pick("一边啃鱼干一边被摸头，本虎很满意 ♥", "嚼嚼嚼…最喜欢你啦嗷呜♪")
+                : FortuneService.Pick("一边吃小鱼干一边被摸头好幸福喵 ♥", "嚼嚼嚼…最喜欢你啦♪"), 2600);
         }
 
         public void OpenDailyFortune()
@@ -1067,8 +1154,7 @@ namespace MadokaBlackCat
             if (Config.LastFortuneDate != today)
             {
                 Config.LastFortuneDate = today;
-                Config.Affection += 2;
-                Config.Save();
+                AddAffection(2);
             }
             if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy, 2600);
             TriggerSquish(0.93, 1.08, -7.0, 3.5);
@@ -1239,6 +1325,7 @@ namespace MadokaBlackCat
             SavePosition();
             if (_bubbleMenu != null) _bubbleMenu.SafeClose();
             if (_fortunePopup != null) { try { _fortunePopup.Close(); } catch { } }
+            if (_evolutionPopup != null) { try { _evolutionPopup.Close(); } catch { } }
             if (_tray != null)
             {
                 _tray.Visible = false;

@@ -2,12 +2,14 @@
 
 一只灵感来自《魔法少女小圆》黑色小猫的桌面宠物：精致日系赛璐璐扁平插画风，漆黑顺滑毛色配发光金黄色大眼，支持无缝切换 **纯黑原版 / 小圆粉色蝴蝶结**，同时提供 **Windows 极致轻量版（仅 0.7 MB！）** 与 **macOS 原生 App 版**，下载解压即可玩。
 
-## 直接下载（免安装，按电脑系统选一个点即可）
+## 直接下载或在线玩（按设备选一个点即可）
 
 - 🪟 **Windows 版（推荐，仅 `0.7 MB` 秒开，Win10/Win11 免环境）**：  
   👉 **[点这里下载 MadokaBlackCat-Windows.zip](https://github.com/Amethyst143/madoka-black-cat-pet/releases/latest/download/MadokaBlackCat-Windows.zip)**
-- 🍎 **苹果 macOS 版（Apple Silicon / Mac App）**：  
+- 🍎 **苹果 macOS 版（Mac 电脑原生 App）**：  
   👉 **[点这里下载 MadokaBlackCat-macOS.zip](https://github.com/Amethyst143/madoka-black-cat-pet/releases/latest/download/MadokaBlackCat-macOS.zip)**
+- 📱 **苹果 iPad / 手机网页版（免下载免安装，Safari 点开直接撸猫！）**：  
+  👉 **[点这里直接在线养小黑猫](https://amethyst143.github.io/madoka-black-cat-pet/)**（Safari 点「分享 → 添加到主屏幕」即可变成全屏小 App）
 
 ---
 

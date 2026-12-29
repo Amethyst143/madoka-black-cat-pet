@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="小黑猫" />
+  <meta name="theme-color" content="#161424" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <title>小圆风赛璐璐小黑猫 · iPad / 网页互动版</title>
+  <style>
+    :root {
+      --accent: #FFD648;
+      --accent-soft: rgba(255, 214, 72, 0.22);
+      --card-bg: rgba(26, 24, 42, 0.92);
+      --text-main: #FFF9F2;
+      --text-muted: #B8B2CC;
+    }
+    body.ribbon-theme {
+      --accent: #FF86B8;
+      --accent-soft: rgba(255, 134, 184, 0.24);
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      color: var(--text-main);
+      background: radial-gradient(circle at 50% 25%, #2a2444 0%, #171426 65%, #110f1d 100%);
+      transition: background 0.4s ease;
+    }
+    body.bg-pastel {
+      background: radial-gradient(circle at 50% 20%, #4b3860 0%, #2b223c 62%, #1d172a 100%);
+    }
+    body.bg-light {
+      background: radial-gradient(circle at 50% 20%, #faf6ff 0%, #ede7f6 70%, #e4dcf0 100%);
+      color: #241f36;
+    }
+
+    /* Fullscreen interactive stage */
+    #stage {
+      position: fixed;
+      inset: 0;
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    /* Subtle twinkling stars for night/pastel modes */
+    #starsCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Top HUD bar */
+    #topBar {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 12px);
+      left: calc(env(safe-area-inset-left, 0px) + 14px);
+      right: calc(env(safe-area-inset-right, 0px) + 14px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 40;
+      pointer-events: none;
+    }
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: var(--card-bg);
+      border: 1.5px solid var(--accent);
+      color: #FFF9F2;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease, border-color 0.25s ease;
+    }
+    .hud-pill:active { transform: scale(0.95); }
+    .hud-pill img {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+    }
+
+    /* Cozy frosted-glass virtual window shelf (for liquid-cat perching on iPad!) */
+    #windowShelf {
+      position: absolute;
+      left: 50%;
+      top: 44%;
+      transform: translateX(-50%);
+      width: min(380px, 78vw);
+      height: 124px;
+      border-radius: 18px;
+      background: rgba(38, 35, 58, 0.56);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.26);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      z-index: 5;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    body.bg-light #windowShelf {
+      background: rgba(255, 255, 255, 0.72);
+      border-color: rgba(60, 50, 90, 0.14);
+      box-shadow: 0 12px 30px rgba(60, 45, 95, 0.12);
+    }
+    .shelf-titlebar {
+      height: 30px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+    }
+    body.bg-light .shelf-titlebar {
+      border-bottom-color: rgba(40, 30, 70, 0.08);
+      background: rgba(40, 30, 70, 0.04);
+    }
+    .dots { display: flex; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; }
+    .dot.r { background: #ff5f57; }
+    .dot.y { background: #febc2e; }
+    .dot.g { background: #28c840; }
+    .shelf-label {
+      font-size: 11px;
+      opacity: 0.65;
+      letter-spacing: 0.4px;
+    }
+    .shelf-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 14px;
+      text-align: center;
+      gap: 4px;
+    }
+    #clockTime {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.92;
+    }
+    #shelfHint {
+      font-size: 12px;
+      opacity: 0.68;
+    }
+
+    /* Floor taskbar strip */
+    #floorBar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(env(safe-area-inset-bottom, 0px) + 34px);
+      background: rgba(16, 14, 28, 0.55);
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.52);
+      z-index: 6;
+      pointer-events: none;
+    }
+    body.bg-light #floorBar {
+      background: rgba(255, 255, 255, 0.65);
+      border-top-color: rgba(40, 30, 70, 0.1);
+      color: rgba(40, 30, 70, 0.55);
+    }
+
+    /* Main interactive cat canvas */
+    #catCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 15;
+    }
+
+    /* Floating speech bubble */
+    #speechBubble {
+      position: fixed;
+      z-index: 30;
+      padding: 7px 14px;
+      border-radius: 13px;
+      background: var(--card-bg);
+      border: 1.8px solid var(--accent);
+      color: #FFF9F2;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+      opacity: 0;
+      transform: translate(-50%, -100%) scale(0.92);
+      transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.25s ease;
+    }
+    #speechBubble.show {
+      opacity: 1;
+      transform: translate(-50%, -100%) scale(1);
+    }
+
+    /* Radial Floating Bubble Menu (Thomas-Pigeon style!) */
+    #radialMenu {
+      position: fixed;
+      z-index: 50;
+      width: 340px;
+      height: 235px;
+      pointer-events: none;
+      opacity: 0;
+      transform: scale(0.84);
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #radialMenu.open {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+    .r-bubble {
+      position: absolute;
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: var(--card-bg);
+      border: 1.6px solid var(--accent);
+      color: #FFF9F2;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .r-bubble:active { transform: scale(0.94); }
+    .r-bubble.active {
+      background: var(--accent);
+      color: #161222;
+      font-weight: 700;
+    }
+
+    /* Secondary Settings Card & Daily Fortune Modal */
+    .overlay-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(10, 8, 20, 0.35);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .overlay-backdrop.open { display: flex; }
+    .dark-card {
+      width: min(320px, 90vw);
+      background: rgba(26, 24, 42, 0.96);
+      border: 1.8px solid var(--accent);
+      border-radius: 20px;
+      padding: 18px;
+      color: #FFF9F2;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.5);
+      animation: popCard 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes popCard {
+      from { opacity: 0; transform: scale(0.9) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .card-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 0;
+      font-size: 13.5px;
+    }
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.12);
+      margin: 8px 0;
+    }
+    .chip-btn {
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: none;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.15);
+      color: #D8D4E8;
+    }
+    .chip-btn.on {
+      background: var(--accent);
+      color: #161222;
+    }
+    .seg-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .seg-grid.three { grid-template-columns: repeat(3, 1fr); }
+    .seg-btn {
+      padding: 7px 0;
+      border-radius: 10px;
+      border: none;
+      background: rgba(255, 255, 255, 0.12);
+      color: #EFEBF8;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: #161222;
+      font-weight: 700;
+    }
+    .action-btn {
+      width: 100%;
+      margin-top: 8px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFF9F2;
+    }
+    .action-btn.primary {
+      background: var(--accent);
+      color: #161222;
+      font-weight: 700;
+    }
+    .fortune-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .fortune-head img { width: 48px; height: 48px; }
+    .fortune-rank { font-size: 21px; font-weight: 800; color: var(--accent); margin-top: 2px; }
+    .fortune-title { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+    .fortune-msg { font-size: 13.5px; line-height: 1.6; color: #E6E2F2; margin-bottom: 12px; }
+    .fortune-lucky {
+      background: rgba(255, 255, 255, 0.09);
+      color: #FFE49E;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+    }
+    .fortune-btns { display: flex; gap: 10px; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="starsCanvas"></canvas>
+
+    <!-- Top compact iPad-friendly HUD -->
+    <div id="topBar">
+      <div class="hud-group">
+        <div class="hud-pill" id="hudAffection" title="好感度">
+          <img src="assets/icon.png" alt="cat" />
+          <span>♥ <span id="affCount">0</span></span>
+        </div>
+      </div>
+      <div class="hud-group">
+        <button class="hud-pill" id="btnToggleMenu">🐾 互动气泡</button>
+        <button class="hud-pill" id="btnOpenSettings">⚙️ 设置</button>
+      </div>
+    </div>
+
+    <!-- Cozy frosted window shelf for liquid-cat perching -->
+    <div id="windowShelf">
+      <div class="shelf-titlebar">
+        <div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+        <span class="shelf-label">小黑猫的午后窗台</span>
+      </div>
+      <div class="shelf-body">
+        <div id="clockTime">00:00</div>
+        <div id="shelfHint">把小黑猫拖到窗台顶边，它会像水一样融化趴下来~</div>
+      </div>
+    </div>
+
+    <!-- Main 60 FPS Cat + Particles Canvas -->
+    <canvas id="catCanvas"></canvas>
+
+    <!-- Floating speech bubble -->
+    <div id="speechBubble"></div>
+
+    <!-- Floor strip -->
+    <div id="floorBar">轻点摸头 · 双击喂鱼 · 手指来回扫撸猫听呼噜 · 拖拽拎起 · 点「🐾 互动气泡」或长按小猫</div>
+
+    <!-- Radial Floating Bubble Menu (6 core bubbles) -->
+    <div id="radialMenu">
+      <button class="r-bubble" data-act="fortune" style="left: 10px; top: 4px;">✨ 今日运势签</button>
+      <button class="r-bubble" data-act="feedpet" style="right: 10px; top: 4px;">🐟 喂小鱼·摸摸头</button>
+      <button class="r-bubble" data-act="sleep" id="rbSleep" style="left: 0px; top: 82px;">💤 哄它睡觉</button>
+      <button class="r-bubble" data-act="chase" id="rbChase" style="right: 0px; top: 82px;">🎯 逗猫追手指</button>
+      <button class="r-bubble" data-act="perch" id="rbPerch" style="left: 8px; bottom: 16px;">🪟 趴到窗台上</button>
+      <button class="r-bubble" data-act="ribbon" id="rbRibbon" style="right: 8px; bottom: 16px;">🎀 粉色蝴蝶结</button>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="overlay-backdrop" id="settingsModal">
+      <div class="dark-card">
+        <div class="card-row" style="padding-top:0;">
+          <span style="font-weight:700; font-size:15px;">⚙️ 其余设置</span>
+          <span style="color:var(--accent); font-size:12.5px;">♥ 好感度 <span id="setAff">0</span></span>
+        </div>
+        <div class="divider"></div>
+        <div class="card-row">
+          <span>💬 显示气泡台词</span>
+          <button class="chip-btn on" id="togBubbles">已开启</button>
+        </div>
+        <div class="card-row">
+          <span>🔊 猫猫语音（幼猫）</span>
+          <button class="chip-btn on" id="togSound">已开启</button>
+        </div>
+        <div class="card-row">
+          <span>🪟 显示午后窗台</span>
+          <button class="chip-btn on" id="togShelf">已开启</button>
+        </div>
+        <div style="padding:6px 0;">
+          <div style="font-size:13px; margin-bottom:4px;">🔍 小猫大小</div>
+          <div class="seg-grid" id="sizeGrid">
+            <button class="seg-btn" data-scale="0.8">小</button>
+            <button class="seg-btn active" data-scale="1.05">标准</button>
+            <button class="seg-btn" data-scale="1.35">大</button>
+            <button class="seg-btn" data-scale="1.65">超大</button>
+          </div>
+        </div>
+        <div style="padding:6px 0;">
+          <div style="font-size:13px; margin-bottom:4px;">🎨 房间氛围背景</div>
+          <div class="seg-grid three" id="bgGrid">
+            <button class="seg-btn active" data-bg="night">暗夜星光</button>
+            <button class="seg-btn" data-bg="pastel">温柔暮紫</button>
+            <button class="seg-btn" data-bg="light">清爽浅色</button>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <button class="action-btn" id="btnSummon">📍 召回小黑猫到中央</button>
+        <button class="action-btn primary" id="btnCloseSettings">完成</button>
+      </div>
+    </div>
+
+    <!-- Daily Fortune Modal -->
+    <div class="overlay-backdrop" id="fortuneModal">
+      <div class="dark-card">
+        <div class="fortune-head">
+          <img src="assets/icon.png" alt="cat" />
+          <div>
+            <div style="font-size:11.5px; color:var(--text-muted);" id="fortuneDate">小黑猫每日运势签</div>
+            <div class="fortune-rank" id="fortuneRank">大大吉 ✨</div>
+          </div>
+        </div>
+        <div class="fortune-title" id="fortuneTitle">「星光眷顾之日」</div>
+        <div class="fortune-msg" id="fortuneMsg"></div>
+        <div class="fortune-lucky" id="fortuneLucky"></div>
+        <div class="fortune-btns">
+          <button class="action-btn" style="margin-top:0;" id="btnRerollFortune">再抽趣味签</button>
+          <button class="action-btn primary" style="margin-top:0;" id="btnCloseFortune">收下好运 ♥</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Config & LocalStorage persistence
+    // =========================================================================
+    const CFG_KEY = 'madoka_black_cat_web_v3';
+    const config = Object.assign({
+      scale: 1.05,
+      showRibbon: false,
+      showBubbles: true,
+      soundEnabled: true,
+      showShelf: true,
+      bgTheme: 'night',
+      chaseMode: false,
+      affection: 0,
+      lastFortuneDate: ''
+    }, JSON.parse(localStorage.getItem(CFG_KEY) || '{}'));
+
+    function saveConfig() {
+      try { localStorage.setItem(CFG_KEY, JSON.stringify(config)); } catch {}
+      document.getElementById('affCount').textContent = config.affection;
+      document.getElementById('setAff').textContent = config.affection;
+    }
+
+    // =========================================================================
+    // 2. Route A Procedural Young-Kitten Voice Synth (iPad Safari safe!)
+    // =========================================================================
+    const KittenVoice = (() => {
+      const SR = 22050;
+      const BASE_PITCH = 1.20;
+      let ac = null;
+
+      function unlock() {
+        if (!ac) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) ac = new Ctx();
+        }
+        if (ac && ac.state === 'suspended') {
+          ac.resume().catch(() => {});
+        }
+      }
+
+      function biquad() { return { x1:0, x2:0, y1:0, y2:0, b0:1, b1:0, b2:0, a1:0, a2:0 }; }
+      function setBP(f, freq, q) {
+        freq = Math.max(40, Math.min(SR * 0.45, freq));
+        const w0 = 2 * Math.PI * freq / SR, alpha = Math.sin(w0) / (2 * Math.max(0.3, q)), cw = Math.cos(w0), a0 = 1 + alpha;
+        f.b0 = alpha / a0; f.b1 = 0; f.b2 = -alpha / a0; f.a1 = (-2 * cw) / a0; f.a2 = (1 - alpha) / a0;
+      }
+      function setLP(f, freq, q = 0.707) {
+        freq = Math.max(40, Math.min(SR * 0.45, freq));
+        const w0 = 2 * Math.PI * freq / SR, alpha = Math.sin(w0) / (2 * Math.max(0.3, q)), cw = Math.cos(w0), a0 = 1 + alpha;
+        f.b0 = ((1 - cw) * 0.5) / a0; f.b1 = (1 - cw) / a0; f.b2 = ((1 - cw) * 0.5) / a0; f.a1 = (-2 * cw) / a0; f.a2 = (1 - alpha) / a0;
+      }
+      function proc(f, x) {
+        const y = f.b0*x + f.b1*f.x1 + f.b2*f.x2 - f.a1*f.y1 - f.a2*f.y2;
+        f.x2 = f.x1; f.x1 = x; f.y2 = f.y1; f.y1 = y;
+        return y;
+      }
+      function curve(t, p0, p1, p2, peakAt) {
+        if (t <= peakAt) {
+          const u = Math.sin((t / Math.max(1e-6, peakAt)) * Math.PI * 0.5);
+          return p0 + (p1 - p0) * u;
+        }
+        const d = 0.5 - 0.5 * Math.cos(((t - peakAt) / Math.max(1e-6, 1 - peakAt)) * Math.PI);
+        return p1 + (p2 - p1) * d;
+      }
+      function norm(arr, peak) {
+        let m = 0;
+        for (let i = 0; i < arr.length; i++) if (Math.abs(arr[i]) > m) m = Math.abs(arr[i]);
+        if (m < 1e-6) return arr;
+        const s = peak / m;
+        for (let i = 0; i < arr.length; i++) arr[i] = Math.max(-0.98, Math.min(0.98, arr[i] * s));
+        return arr;
+      }
+      function concat(parts) {
+        let total = 0; for (const p of parts) total += p.length;
+        const out = new Float32Array(total); let off = 0;
+        for (const p of parts) { out.set(p, off); off += p.length; }
+        return out;
+      }
+      function silence(d) { return new Float32Array(Math.floor(SR * d)); }
+
+      function synthMeow(dur, f0, f1p, f2e, peakAt, trillHz = 0, trillDepth = 0, F1 = [520,1120,580], F2 = [2500,1880,1220]) {
+        const n = Math.floor(SR * dur), out = new Float32Array(n);
+        const bp1 = biquad(), bp2 = biquad(), bp3 = biquad(), lp = biquad();
+        setLP(lp, 3600, 0.8);
+        const F3 = [3350, 2950, 2600];
+        let phase = 0, seed = 1337;
+        const rand = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+        for (let i = 0; i < n; i++) {
+          const t = i / n;
+          let f = curve(t, f0, f1p, f2e, peakAt) + Math.sin(2 * Math.PI * 6.5 * (i / SR)) * 5.5;
+          if (trillHz > 0) f += Math.sin(2 * Math.PI * trillHz * (i / SR)) * trillDepth * Math.max(0, 1 - t * 1.35);
+          phase += f / SR; if (phase >= 1) phase -= 1;
+          const p2 = 2 * Math.PI * phase;
+          const glottal = 0.58*Math.sin(p2) + 0.32*Math.sin(2*p2) + 0.18*Math.sin(3*p2) + 0.09*Math.sin(4*p2) + 0.04*Math.sin(5*p2);
+          const src = glottal + rand() * 0.05;
+          if ((i & 15) === 0) {
+            setBP(bp1, curve(t, F1[0], F1[1], F1[2], 0.40), 4.4);
+            setBP(bp2, curve(t, F2[0], F2[1], F2[2], 0.42), 5.4);
+            setBP(bp3, curve(t, F3[0], F3[1], F3[2], 0.42), 6.0);
+          }
+          const y = proc(lp, 1.65*proc(bp1, src) + 1.15*proc(bp2, src) + 0.45*proc(bp3, src));
+          let env;
+          if (t < 0.13) env = Math.sin((t / 0.13) * Math.PI * 0.5);
+          else if (t < 0.72) env = 1.0 - 0.22 * ((t - 0.13) / 0.59);
+          else env = 0.78 * Math.cos(((t - 0.72) / 0.28) * Math.PI * 0.5);
+          out[i] = y * env;
+        }
+        return norm(out, 0.72);
+      }
+
+      function synthPurr(dur = 1.15) {
+        const n = Math.floor(SR * dur), out = new Float32Array(n);
+        const bp = biquad(), lp = biquad(); setBP(bp, 160, 2.0); setLP(lp, 440, 0.7);
+        let seed = 42;
+        const rand = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+        for (let i = 0; i < n; i++) {
+          const sec = i / SR, t = i / n;
+          const fl = 0.52 + 0.48 * Math.sin(2 * Math.PI * 26.5 * sec);
+          const br = 0.72 + 0.28 * Math.sin(2 * Math.PI * 1.25 * sec);
+          const rb = 0.45*Math.sin(2*Math.PI*54*sec) + 0.25*Math.sin(2*Math.PI*81*sec) + 0.85*proc(bp, rand());
+          const env = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.20);
+          out[i] = proc(lp, rb * fl * br) * env;
+        }
+        return norm(out, 0.56);
+      }
+
+      function synthCrunch(dur = 0.075, s0 = 19) {
+        const n = Math.floor(SR * dur), out = new Float32Array(n);
+        const bp = biquad(); setBP(bp, 2450, 1.8);
+        let seed = s0;
+        const rand = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+        for (let i = 0; i < n; i++) out[i] = proc(bp, rand()) * Math.exp(-(i / n) * 8.5);
+        return norm(out, 0.45);
+      }
+
+      function playSamples(samples) {
+        if (!config.soundEnabled) return;
+        unlock();
+        if (!ac) return;
+        try {
+          const buf = ac.createBuffer(1, samples.length, SR);
+          buf.getChannelData(0).set(samples);
+          const src = ac.createBufferSource();
+          src.buffer = buf;
+          src.connect(ac.destination);
+          src.start();
+        } catch {}
+      }
+
+      function jp() { return BASE_PITCH * (0.955 + Math.random() * 0.09); }
+
+      return {
+        unlock,
+        pet: () => { const p = jp(); playSamples(synthMeow(0.46, 540*p, 830*p, 565*p, 0.36)); },
+        purr: () => playSamples(synthPurr(1.15)),
+        eat: () => { const p = jp(); playSamples(concat([synthMeow(0.24, 620*p, 900*p, 720*p, 0.45), silence(0.05), synthCrunch(0.075, 19), silence(0.065), synthCrunch(0.075, 31), silence(0.065), synthCrunch(0.075, 47)])); },
+        trill: () => { const p = jp(); playSamples(synthMeow(0.44, 550*p, 950*p, 840*p, 0.58, 30, 28)); },
+        sleepy: () => { const p = jp() * 0.94; playSamples(synthMeow(0.58, 480*p, 590*p, 395*p, 0.28, 0, 0, [460,860,500], [2150,1580,1080])); },
+        playful: () => { const p = jp(); playSamples(concat([synthMeow(0.18, 660*p, 920*p, 780*p, 0.50), silence(0.035), synthMeow(0.25, 780*p, 980*p, 540*p, 0.34)])); }
+      };
+    })();
+
+    // =========================================================================
+    // 3. Daily Fortunes & Time Greetings
+    // =========================================================================
+    const FORTUNES = [
+      { rank:'大大吉 ✨', title:'星光眷顾之日', msg:'今天运气像小黑猫的眼睛一样闪闪发光，想做的事顺顺利利！', lucky:'一杯热乎乎的奶茶' },
+      { rank:'大吉 🎀', title:'温柔奇迹降临', msg:'会遇到一件让你嘴角上扬的小惊喜，记得保持好心情喵~', lucky:'粉色小物或蝴蝶结' },
+      { rank:'大吉 🐟', title:'小鱼干大丰收', msg:'努力都会被温柔回应，今天特别适合犒劳自己吃顿好吃的！', lucky:'甜品 / 最爱的小零食' },
+      { rank:'大吉 🌙', title:'灵感闪现时刻', msg:'脑袋里会冒出超棒的点子，写东西或看书都格外顺手喵♪', lucky:'一首轻快的歌' },
+      { rank:'中吉 🐾', title:'猫步悠闲日', msg:'不用着急赶路，按自己的节奏慢慢来，每一步都很稳当~', lucky:'伸个大大的懒腰' },
+      { rank:'中吉 ☀️', title:'窗边晒太阳', msg:'适合把烦恼晾在一边，享受片刻安静和温暖的午后时光。', lucky:'暖色系灯光或阳光' },
+      { rank:'中吉 💌', title:'好运正在派送', msg:'可能会收到朋友的暖心消息，或者发现一部很对胃口的作品！', lucky:'给在意的人发句问候' },
+      { rank:'猫猫吉 ♥', title:'被小猫偏爱日', msg:'今天你是小黑猫认证的头号好朋友，烦恼全都被我一爪拍飞！', lucky:'多摸小黑猫三下' },
+      { rank:'小吉 🍀', title:'平平安安顺心日', msg:'没有坏消息就是最好的消息，今天适合听歌、摸鱼、好好照顾自己。', lucky:'多喝温水' },
+      { rank:'大大吉 🌟', title:'愿望小火花', msg:'心里偷偷期待的事情正在悄悄靠近，再耐心等一下下喵！', lucky:'抬头看看今天的天空' },
+      { rank:'大吉 🎵', title:'心情放晴日', msg:'所有卡住的小事都会找到轻松的解决办法，放宽心就好~', lucky:'戴上耳机听喜欢的歌' },
+      { rank:'猫猫吉 🎀', title:'魔法少女的祝福', msg:'就算偶尔累了也没关系，小黑猫会一直陪着你 ♥', lucky:'今晚提前半小时休息' }
+    ];
+
+    function todayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+    function getFortune(salt = '') {
+      const s = todayKey() + salt;
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return FORTUNES[Math.abs(h) % FORTUNES.length];
+    }
+    function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+    function getTimeGreeting() {
+      const h = new Date().getHours();
+      if (h >= 5 && h < 11) return pick(['早安喵~ 新的一天也要元气满满♪', '早上好！记得吃早饭哦喵~']);
+      if (h >= 11 && h < 14) return pick(['中午好喵~ 午饭吃点好吃的吧♪', '午休时间到，别忘了放松眼睛喵~']);
+      if (h >= 14 && h < 18) return pick(['下午好喵~ 累了就摸摸我吧 ♥', '下午茶时间到啦，来口小鱼干吗♪']);
+      if (h >= 18 && h < 23) return pick(['晚上好喵~ 今天辛苦啦 ♥', '忙完就放松一下陪我玩吧喵~']);
+      return pick(['很晚啦，早点睡觉别熬夜哦喵…Zzz', '夜深了喵…小黑猫也有点困啦 Zzz']);
+    }
+
+    // =========================================================================
+    // 4. Sprite Preloader (loads all 20 real cel-shaded sprite sheets!)
+    // =========================================================================
+    const ANIMS = ['idle','walk','chase','sleep','drag','happy','eat','groom','perch','stretch'];
+    const FRAME_MS = { idle:320, walk:165, chase:135, sleep:520, drag:140, happy:190, eat:210, groom:250, perch:320, stretch:215 };
+    const sprites = { cat: {}, cat_ribbon: {} };
+
+    for (const v of ['cat', 'cat_ribbon']) {
+      for (const a of ANIMS) {
+        const img = new Image();
+        img.src = `assets/${v}/${a}.png`;
+        sprites[v][a] = img;
+      }
+    }
+
+    // =========================================================================
+    // 5. Starfield & Clock
+    // =========================================================================
+    const starsCanvas = document.getElementById('starsCanvas');
+    const starsCtx = starsCanvas.getContext('2d');
+    const stars = Array.from({ length: 42 }, () => ({
+      x: Math.random(), y: Math.random() * 0.85,
+      r: 0.8 + Math.random() * 1.6,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.8 + Math.random() * 1.4
+    }));
+
+    function updateClock() {
+      const d = new Date();
+      document.getElementById('clockTime').textContent =
+        `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    }
+    updateClock();
+    setInterval(updateClock, 10000);
+
+    // =========================================================================
+    // 6. Main 60 FPS Cat Engine (Spring Physics, Liquid Perch, Finger Chase & Stroke-to-Purr)
+    // =========================================================================
+    const canvas = document.getElementById('catCanvas');
+    const ctx = canvas.getContext('2d');
+    const shelfEl = document.getElementById('windowShelf');
+    const speechEl = document.getElementById('speechBubble');
+    const radialEl = document.getElementById('radialMenu');
+
+    let vw = window.innerWidth, vh = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() {
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = vw * dpr; canvas.height = vh * dpr;
+      starsCanvas.width = vw * dpr; starsCanvas.height = vh * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      starsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      clampToStage();
+    }
+
+    const cat = {
+      x: window.innerWidth * 0.5,
+      y: window.innerHeight - 36,
+      vx: 0, vy: 0,
+      state: 'idle',
+      dir: 1,
+      visualFacing: 1,
+      stateMs: 4200,
+      anim: 'idle',
+      frameIdx: 0,
+      frameElapsed: 0,
+      perched: false,
+      breathPhase: 0,
+      walkPhase: 0,
+      // Elastic spring
+      sx: 1, vsx: 0, sy: 1, vsy: 0, hopY: 0, vHopY: 0, tilt: 0, vTilt: 0, targetTilt: 0,
+      curiousX: 0
+    };
+
+    const particles = [];
+    let bubbleTimer = 0;
+    let pointerPos = null; // For curious watch & finger chase
+    let chaseDotAlpha = 0;
+    let chaseCooldown = 0;
+
+    function floorY() {
+      const bar = document.getElementById('floorBar');
+      return vh - (bar ? bar.offsetHeight : 34) + 2;
+    }
+    function shelfTopInfo() {
+      if (!config.showShelf) return null;
+      const r = shelfEl.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, cx: r.left + r.width * 0.5 };
+    }
+    function spriteDims(animName) {
+      const isPerch = animName === 'perch';
+      return {
+        w: Math.round((isPerch ? 172 : 140) * config.scale),
+        h: Math.round((isPerch ? 120 : 140) * config.scale)
+      };
+    }
+    function clampToStage() {
+      const d = spriteDims(cat.anim);
+      cat.x = Math.max(d.w * 0.5 + 8, Math.min(vw - d.w * 0.5 - 8, cat.x));
+      if (!cat.perched && cat.state !== 'drag' && cat.state !== 'fall') {
+        cat.y = floorY();
+      } else if (cat.perched) {
+        const s = shelfTopInfo();
+        if (s) {
+          cat.x = Math.max(s.left + d.w * 0.35, Math.min(s.right - d.w * 0.35, cat.x));
+          cat.y = s.top + Math.round(120 * config.scale * 0.25);
+        } else {
+          cat.perched = false;
+          setState('fall');
+        }
+      }
+    }
+
+    function squish(sx, sy, hopY = 0, tilt = 0) {
+      cat.sx = sx; cat.sy = sy; cat.hopY = hopY; cat.tilt = tilt;
+    }
+    function stepSpring(val, vel, target, k, damp, dt) {
+      const acc = (target - val) * k - vel * damp;
+      vel += acc * dt;
+      val += vel * dt;
+      return [val, vel];
+    }
+
+    function setState(next, customMs = null) {
+      cat.state = next;
+      if (['drag','fall','chase','perch'].includes(next)) {
+        cat.stateMs = 0;
+      } else if (customMs !== null) {
+        cat.stateMs = customMs;
+      } else {
+        const ranges = {
+          idle: [3200, 6800], walk: [2600, 5600], sleep: [9000, 16000],
+          groom: [2600, 4000], happy: [2100, 2600], eat: [2800, 3400], stretch: [1720, 1720]
+        };
+        const [lo, hi] = ranges[next] || [3200, 5200];
+        cat.stateMs = lo + Math.random() * (hi - lo);
+        if (next === 'walk') cat.dir = Math.random() < 0.5 ? -1 : 1;
+      }
+    }
+
+    function decideNextState() {
+      if (cat.perched) { setState('perch'); return; }
+      const r = Math.random() * 100;
+      const h = new Date().getHours();
+      const sleepyBonus = (h >= 23 || h < 5) ? 24 : 12;
+      if (cat.state === 'idle') {
+        if (r < 28) setState('idle');
+        else if (r < 68) setState('walk');
+        else if (r < 86) setState('groom');
+        else setState('sleep');
+      } else if (cat.state === 'walk') {
+        if (r < 58) setState('idle');
+        else if (r < 82) setState('groom');
+        else setState('walk');
+      } else if (cat.state === 'sleep') {
+        if (r < (100 - sleepyBonus - 18)) setState('stretch', 1720);
+        else if (r < 82) setState('groom');
+        else setState('sleep');
+      } else if (cat.state === 'stretch') {
+        setState('idle');
+      } else {
+        setState(r < 74 ? 'idle' : 'walk');
+      }
+    }
+
+    function say(text, ms = 2500) {
+      if (!config.showBubbles) return;
+      speechEl.textContent = text;
+      speechEl.classList.add('show');
+      bubbleTimer = ms;
+      positionSpeech();
+    }
+
+    function positionSpeech() {
+      const d = spriteDims(cat.anim);
+      const topY = Math.max(82, cat.y - d.h - 10);
+      const clampedX = Math.max(120, Math.min(vw - 120, cat.x));
+      speechEl.style.left = clampedX + 'px';
+      speechEl.style.top = topY + 'px';
+    }
+
+    function spawnHearts(count = 3) {
+      const d = spriteDims(cat.anim);
+      const cols = ['#FF76AE', '#FFA6CC', '#FFD648'];
+      const syms = ['♥', '♥', '♪', '✦'];
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x: cat.x + (Math.random() - 0.5) * 70,
+          y: cat.y - d.h * 0.78 + (Math.random() - 0.5) * 20,
+          vx: (Math.random() - 0.5) * 32,
+          vy: -36 - Math.random() * 24,
+          sym: pick(syms),
+          col: pick(cols),
+          life: 920,
+          maxLife: 920
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. Actions & Radial Menu
+    // =========================================================================
+    function applyVisualConfig() {
+      document.body.classList.toggle('ribbon-theme', config.showRibbon);
+      document.body.classList.remove('bg-pastel', 'bg-light');
+      if (config.bgTheme === 'pastel') document.body.classList.add('bg-pastel');
+      else if (config.bgTheme === 'light') document.body.classList.add('bg-light');
+      shelfEl.style.display = config.showShelf ? 'flex' : 'none';
+      if (!config.showShelf && cat.perched) detachFromShelf(false);
+      syncUI();
+      clampToStage();
+    }
+
+    function syncUI() {
+      document.getElementById('affCount').textContent = config.affection;
+      document.getElementById('setAff').textContent = config.affection;
+      const setChip = (id, on) => {
+        const el = document.getElementById(id);
+        el.textContent = on ? '已开启' : '已关闭';
+        el.classList.toggle('on', on);
+      };
+      setChip('togBubbles', config.showBubbles);
+      setChip('togSound', config.soundEnabled);
+      setChip('togShelf', config.showShelf);
+
+      document.querySelectorAll('#sizeGrid .seg-btn').forEach(b =>
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.scale) - config.scale) < 0.05));
+      document.querySelectorAll('#bgGrid .seg-btn').forEach(b =>
+        b.classList.toggle('active', b.dataset.bg === config.bgTheme));
+
+      // Radial bubble labels & active highlights
+      const rbSleep = document.getElementById('rbSleep');
+      rbSleep.textContent = cat.state === 'sleep' ? '☀️ 叫醒小猫' : '💤 哄它睡觉';
+      rbSleep.classList.toggle('active', cat.state === 'sleep');
+
+      document.getElementById('rbChase').classList.toggle('active', config.chaseMode);
+
+      const rbPerch = document.getElementById('rbPerch');
+      rbPerch.textContent = cat.perched ? '🪟 跳回地面' : '🪟 趴到窗台上';
+      rbPerch.classList.toggle('active', cat.perched);
+
+      document.getElementById('rbRibbon').classList.toggle('active', config.showRibbon);
+    }
+
+    function openRadialMenu() {
+      syncUI();
+      const d = spriteDims(cat.anim);
+      const mw = 340, mh = 235;
+      const left = Math.max(10, Math.min(vw - mw - 10, cat.x - mw * 0.5));
+      const top = Math.max(66, Math.min(vh - mh - 42, cat.y - d.h * 0.55 - mh * 0.55));
+      radialEl.style.left = left + 'px';
+      radialEl.style.top = top + 'px';
+      radialEl.classList.add('open');
+    }
+    function closeRadialMenu() { radialEl.classList.remove('open'); }
+
+    function attachToShelf(announce = true) {
+      if (!config.showShelf) {
+        config.showShelf = true;
+        saveConfig();
+        applyVisualConfig();
+      }
+      const s = shelfTopInfo();
+      if (!s) return;
+      const d = spriteDims('perch');
+      cat.perched = true;
+      cat.vx = 0; cat.vy = 0;
+      cat.x = announce ? s.cx : Math.max(s.left + d.w * 0.35, Math.min(s.right - d.w * 0.35, cat.x));
+      cat.y = s.top + Math.round(120 * config.scale * 0.25);
+      setState('perch');
+      squish(1.13, 0.87, 3, 0);
+      KittenVoice.sleepy();
+      say(announce ? pick(['像水一样融化趴在窗台上啦~', '窗台顶上好暖和，陪你一起看喵♪']) : '稳稳融化趴在窗台顶上啦喵♪', 2500);
+      syncUI();
+    }
+
+    function detachFromShelf(quiet = false) {
+      if (!cat.perched) return;
+      cat.perched = false;
+      cat.vy = -140;
+      setState('fall');
+      squish(0.92, 1.09, -4, 0);
+      if (!quiet) { KittenVoice.playful(); say('跳回地面啦~', 1600); }
+      syncUI();
+    }
+
+    function petCat() {
+      const wasSleeping = cat.state === 'sleep';
+      config.affection++; saveConfig();
+      squish(0.92, 1.09, -7, Math.random() < 0.5 ? -4.5 : 4.5);
+      spawnHearts(3);
+      if (wasSleeping) {
+        if (!cat.perched) setState('stretch', 1720);
+        KittenVoice.sleepy();
+        say(pick(['唔喵…伸个大懒腰~♪', '睡醒啦，伸伸懒腰~']), 2200);
+      } else {
+        if (!cat.perched) setState('happy');
+        KittenVoice.pet();
+        say(pick(['喵~ ♥', '呼噜呼噜…', '摸摸头真舒服喵', '才不是丘比呢喵！', '蹭蹭你~']), 2200);
+      }
+      syncUI();
+    }
+
+    function feedCat(combo = false) {
+      config.affection += 2; saveConfig();
+      if (!cat.perched) setState('eat');
+      squish(1.08, 0.92, -4, 3);
+      spawnHearts(combo ? 4 : 2);
+      KittenVoice.eat();
+      say(combo ? '一边吃小鱼干一边被摸头好幸福喵 ♥' : pick(['小鱼干真好吃♪', '嚼嚼嚼…喵！', '幸福的味道 ♥']), 2600);
+      syncUI();
+    }
+
+    function openFortune() {
+      const today = todayKey();
+      const f = getFortune();
+      if (config.lastFortuneDate !== today) {
+        config.lastFortuneDate = today;
+        config.affection += 2;
+        saveConfig();
+      }
+      if (!cat.perched) setState('happy', 2600);
+      squish(0.93, 1.08, -7, 3.5);
+      spawnHearts(4);
+      KittenVoice.trill();
+      say('今日签：' + f.rank, 2400);
+      renderFortuneCard(f);
+      document.getElementById('fortuneModal').classList.add('open');
+    }
+
+    function renderFortuneCard(f) {
+      document.getElementById('fortuneDate').textContent = `小黑猫每日运势签 · ${todayKey()}`;
+      document.getElementById('fortuneRank').textContent = f.rank;
+      document.getElementById('fortuneTitle').textContent = `「${f.title}」`;
+      document.getElementById('fortuneMsg').textContent = f.msg;
+      document.getElementById('fortuneLucky').textContent = `🐾 幸运物：${f.lucky}`;
+    }
+
+    // Bind radial bubbles & top HUD buttons
+    document.getElementById('btnToggleMenu').addEventListener('click', (e) => {
+      e.stopPropagation();
+      KittenVoice.unlock();
+      if (radialEl.classList.contains('open')) closeRadialMenu();
+      else openRadialMenu();
+    });
+    document.getElementById('btnOpenSettings').addEventListener('click', (e) => {
+      e.stopPropagation();
+      KittenVoice.unlock();
+      closeRadialMenu();
+      syncUI();
+      document.getElementById('settingsModal').classList.add('open');
+    });
+
+    radialEl.querySelectorAll('.r-bubble').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        KittenVoice.unlock();
+        closeRadialMenu();
+        const act = btn.dataset.act;
+        if (act === 'fortune') openFortune();
+        else if (act === 'feedpet') feedCat(true);
+        else if (act === 'sleep') {
+          if (cat.state === 'sleep') {
+            setState(cat.perched ? 'perch' : 'stretch', 1720);
+            KittenVoice.sleepy();
+            say('唔喵…伸个大懒腰~♪', 2200);
+          } else {
+            cat.perched = false;
+            setState('sleep', 15000);
+            squish(1.10, 0.90, 2, 0);
+            KittenVoice.sleepy();
+            say('晚安喵… Zzz', 2000);
+          }
+        }
+        else if (act === 'chase') {
+          config.chaseMode = !config.chaseMode;
+          saveConfig();
+          if (config.chaseMode) {
+            if (cat.perched) detachFromShelf(true);
+            KittenVoice.playful();
+            say('逗猫模式启动！在屏幕上滑动手指吧喵♪', 2600);
+          } else {
+            if (cat.state === 'chase') setState('idle');
+            KittenVoice.pet();
+            say('呼…歇一会儿喵~', 1800);
+          }
+        }
+        else if (act === 'perch') {
+          if (cat.perched) detachFromShelf(false);
+          else attachToShelf(true);
+        }
+        else if (act === 'ribbon') {
+          config.showRibbon = !config.showRibbon;
+          saveConfig();
+          applyVisualConfig();
+          squish(0.92, 1.09, -7, config.showRibbon ? 4 : -4);
+          spawnHearts(3);
+          KittenVoice.trill();
+          say(config.showRibbon ? '戴上小圆同款粉色蝴蝶结啦♪' : '变回纯黑小猫啦~', 2200);
+        }
+        syncUI();
+      });
+    });
+
+    // Settings modal controls
+    document.getElementById('togBubbles').addEventListener('click', () => {
+      config.showBubbles = !config.showBubbles;
+      if (!config.showBubbles) speechEl.classList.remove('show');
+      saveConfig(); syncUI();
+    });
+    document.getElementById('togSound').addEventListener('click', () => {
+      config.soundEnabled = !config.soundEnabled;
+      saveConfig(); syncUI();
+      if (config.soundEnabled) KittenVoice.pet();
+    });
+    document.getElementById('togShelf').addEventListener('click', () => {
+      config.showShelf = !config.showShelf;
+      saveConfig(); applyVisualConfig();
+    });
+    document.querySelectorAll('#sizeGrid .seg-btn').forEach(b => b.addEventListener('click', () => {
+      config.scale = parseFloat(b.dataset.scale);
+      saveConfig(); applyVisualConfig(); squish(1.08, 0.92);
+    }));
+    document.querySelectorAll('#bgGrid .seg-btn').forEach(b => b.addEventListener('click', () => {
+      config.bgTheme = b.dataset.bg;
+      saveConfig(); applyVisualConfig();
+    }));
+    document.getElementById('btnSummon').addEventListener('click', () => {
+      cat.perched = false; cat.vx = 0; cat.vy = 0;
+      cat.x = vw * 0.5; cat.y = floorY();
+      setState('idle'); squish(1.12, 0.88, -6);
+      KittenVoice.pet(); say('喵！我回来啦~', 2200);
+      document.getElementById('settingsModal').classList.remove('open');
+    });
+    document.getElementById('btnCloseSettings').addEventListener('click', () =>
+      document.getElementById('settingsModal').classList.remove('open'));
+    document.getElementById('settingsModal').addEventListener('click', (e) => {
+      if (e.target.id === 'settingsModal') e.currentTarget.classList.remove('open');
+    });
+
+    document.getElementById('btnRerollFortune').addEventListener('click', () => {
+      renderFortuneCard(getFortune(String(Math.random())));
+      KittenVoice.trill();
+    });
+    document.getElementById('btnCloseFortune').addEventListener('click', () =>
+      document.getElementById('fortuneModal').classList.remove('open'));
+    document.getElementById('fortuneModal').addEventListener('click', (e) => {
+      if (e.target.id === 'fortuneModal') e.currentTarget.classList.remove('open');
+    });
+
+    // =========================================================================
+    // 8. Unified Touch + Mouse Pointer Handling on Canvas
+    // =========================================================================
+    let activePtr = null;
+    let ptrDownOnCat = false;
+    let dragging = false;
+    let downX = 0, downY = 0, grabOffX = 0, grabOffY = 0, lastDragX = 0;
+    let longPressTimer = null;
+    let lastTapTime = 0;
+
+    // Stroke-to-purr tracker (works with both mouse hover & finger rub!)
+    let strokeLastX = null, strokeLastY = null, strokeLastT = 0;
+    let strokeDist = 0, strokeRevs = 0, strokeSign = 0, strokeCooldown = 0;
+
+    function hitCat(px, py) {
+      const d = spriteDims(cat.anim);
+      return px >= cat.x - d.w * 0.5 && px <= cat.x + d.w * 0.5 &&
+             py >= cat.y - d.h && py <= cat.y + 8;
+    }
+
+    function trackStroke(px, py) {
+      const now = performance.now();
+      if (strokeLastX === null || now - strokeLastT > 650) {
+        strokeLastX = px; strokeLastY = py; strokeLastT = now;
+        strokeDist = 0; strokeRevs = 0; strokeSign = 0;
+        return false;
+      }
+      const dx = px - strokeLastX, dy = py - strokeLastY;
+      const dist = Math.hypot(dx, dy);
+      strokeLastX = px; strokeLastY = py; strokeLastT = now;
+      if (dist < 1.5 || dist > 95) return false;
+      strokeDist += dist;
+      if (Math.abs(dx) >= 3) {
+        const s = dx > 0 ? 1 : -1;
+        if (strokeSign !== 0 && s !== strokeSign) strokeRevs++;
+        strokeSign = s;
+      }
+      if (now >= strokeCooldown && strokeDist >= 80 && strokeRevs >= 2) {
+        strokeCooldown = now + 2600;
+        strokeDist = 0; strokeRevs = 0;
+        config.affection++; saveConfig();
+        if (!cat.perched) setState('happy', 2200);
+        squish(1.08, 0.92, -4, Math.random() < 0.5 ? -4 : 4);
+        spawnHearts(4);
+        KittenVoice.purr();
+        say(pick(['呼噜呼噜…好舒服喵 ♥', '再多摸摸我嘛~ ♥', '咪呜…要融化啦♪']), 2200);
+        return true;
+      }
+      return false;
+    }
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (hitCat(e.clientX, e.clientY)) openRadialMenu();
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      KittenVoice.unlock();
+      if (e.button === 2) return;
+      closeRadialMenu();
+      pointerPos = { x: e.clientX, y: e.clientY };
+      if (config.chaseMode) chaseDotAlpha = 1.0;
+
+      if (hitCat(e.clientX, e.clientY)) {
+        activePtr = e.pointerId;
+        canvas.setPointerCapture(e.pointerId);
+        ptrDownOnCat = true;
+        dragging = false;
+        downX = e.clientX; downY = e.clientY;
+        grabOffX = e.clientX - cat.x;
+        grabOffY = e.clientY - cat.y;
+        lastDragX = cat.x;
+        strokeLastX = e.clientX; strokeLastY = e.clientY; strokeLastT = performance.now();
+        strokeDist = 0; strokeRevs = 0; strokeSign = 0;
+
+        clearTimeout(longPressTimer);
+        longPressTimer = setTimeout(() => {
+          if (ptrDownOnCat && !dragging) {
+            ptrDownOnCat = false;
+            openRadialMenu();
+          }
+        }, 460);
+      } else {
+        ptrDownOnCat = false;
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      pointerPos = { x: e.clientX, y: e.clientY };
+      if (config.chaseMode && e.buttons > 0) chaseDotAlpha = 1.0;
+
+      if (ptrDownOnCat && e.pointerId === activePtr) {
+        const dx = e.clientX - downX, dy = e.clientY - downY;
+        const moved = Math.hypot(dx, dy);
+
+        // On touchscreens (iPad/iPhone): gentle horizontal rub inside the cat pets & purrs; dragging upward/far lifts the cat!
+        if (!dragging) {
+          if (hitCat(e.clientX, e.clientY) && Math.abs(dy) < 28 && trackStroke(e.clientX, e.clientY)) {
+            clearTimeout(longPressTimer);
+            return;
+          }
+          if (moved >= 18 && (Math.abs(dy) >= 14 || !hitCat(e.clientX, e.clientY))) {
+            clearTimeout(longPressTimer);
+            dragging = true;
+            cat.perched = false;
+            cat.vx = 0; cat.vy = 0;
+            setState('drag');
+            squish(0.92, 1.10);
+            KittenVoice.playful();
+            say('喵呜！放我下来~', 1200);
+          }
+        }
+        if (dragging) {
+          cat.x = e.clientX - grabOffX;
+          cat.y = e.clientY - grabOffY;
+        }
+        return;
+      }
+
+      // Desktop mouse hover stroking
+      if (e.pointerType === 'mouse' && e.buttons === 0 && hitCat(e.clientX, e.clientY)) {
+        trackStroke(e.clientX, e.clientY);
+      }
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      clearTimeout(longPressTimer);
+      if (ptrDownOnCat && e.pointerId === activePtr) {
+        ptrDownOnCat = false;
+        try { canvas.releasePointerCapture(e.pointerId); } catch {}
+
+        if (dragging) {
+          dragging = false;
+          const s = shelfTopInfo();
+          if (s && cat.x >= s.left - 10 && cat.x <= s.right + 10 && Math.abs(cat.y - s.top) <= 85) {
+            attachToShelf(false);
+            return;
+          }
+          cat.vy = 0;
+          setState('fall');
+        } else {
+          // Single tap = pet, double tap = feed
+          const now = performance.now();
+          if (now - lastTapTime <= 340) {
+            lastTapTime = 0;
+            feedCat(false);
+          } else {
+            lastTapTime = now;
+            petCat();
+          }
+        }
+      }
+    });
+
+    // =========================================================================
+    // 9. Main 60 FPS Animation & Render Loop
+    // =========================================================================
+    let lastTs = performance.now();
+
+    function loop(ts) {
+      const dt = Math.max(0.004, Math.min(0.05, (ts - lastTs) / 1000));
+      lastTs = ts;
+      const dtMs = dt * 1000;
+      cat.breathPhase += dt * 2.5;
+
+      // Update speech bubble
+      if (bubbleTimer > 0) {
+        bubbleTimer -= dtMs;
+        if (bubbleTimer <= 0) speechEl.classList.remove('show');
+        else positionSpeech();
+      }
+      if (chaseDotAlpha > 0) chaseDotAlpha = Math.max(0, chaseDotAlpha - dt * 1.4);
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dtMs;
+        if (p.life <= 0) particles.splice(i, 1);
+        else { p.x += p.vx * dt; p.y += p.vy * dt; }
+      }
+
+      // Autonomous FSM / Chase Finger
+      const d = spriteDims(cat.anim);
+      const minX = d.w * 0.5 + 8, maxX = vw - d.w * 0.5 - 8;
+      const fy = floorY();
+
+      if (config.chaseMode && pointerPos && !['drag','fall','eat','happy','stretch'].includes(cat.state)) {
+        const dx = pointerPos.x - cat.x;
+        const dy = pointerPos.y - (cat.y - d.h * 0.5);
+        if (Math.abs(dx) < 38 && Math.abs(dy) < d.h * 0.78) {
+          cat.vx *= Math.pow(0.8, dt * 60);
+          if (ts >= chaseCooldown) {
+            chaseCooldown = ts + 3000;
+            setState('happy', 1400);
+            squish(0.92, 1.10, -8, 4 * cat.dir);
+            spawnHearts(3);
+            KittenVoice.playful();
+            say(pick(['抓到你啦喵！♥', '蹭蹭你的手指~', '逮住啦！再来玩嘛♪']), 1800);
+          } else {
+            setState('idle', 800);
+          }
+        } else {
+          const thresh = cat.state === 'chase' ? 26 : 44;
+          if (Math.abs(dx) > thresh) {
+            cat.perched = false;
+            cat.state = 'chase';
+            cat.dir = dx > 0 ? 1 : -1;
+            const tvx = 152 * config.scale * cat.dir;
+            cat.vx += (tvx - cat.vx) * Math.min(1, dt * 10);
+            cat.x = Math.max(minX, Math.min(maxX, cat.x + cat.vx * dt));
+            cat.y = fy;
+            cat.walkPhase += dt * 10.5;
+          } else if (cat.state === 'chase') {
+            cat.vx = 0;
+            setState('idle', 1400);
+          }
+        }
+      } else {
+        if (cat.state === 'chase') setState(cat.perched ? 'perch' : 'idle');
+        if (!['drag','fall','perch'].includes(cat.state)) {
+          cat.stateMs -= dtMs;
+          if (cat.stateMs <= 0) decideNextState();
+        }
+      }
+
+      // Movement & physics
+      if (cat.state === 'walk') {
+        const tvx = 76 * config.scale * cat.dir;
+        cat.vx += (tvx - cat.vx) * Math.min(1, dt * 12);
+        cat.x += cat.vx * dt;
+        if (cat.x <= minX) { cat.x = minX; cat.dir = 1; cat.vx = Math.abs(cat.vx) * 0.4; }
+        else if (cat.x >= maxX) { cat.x = maxX; cat.dir = -1; cat.vx = -Math.abs(cat.vx) * 0.4; }
+        cat.y = fy;
+        cat.walkPhase += dt * 10.5;
+      } else if (cat.state === 'fall') {
+        cat.vy += 1280 * dt;
+        cat.y += cat.vy * dt;
+        if (cat.y >= fy) {
+          cat.y = fy; cat.vy = 0; cat.vx = 0;
+          setState('idle');
+          squish(1.16, 0.84, 3, 0);
+        }
+      } else if (cat.state === 'drag') {
+        const dragVx = (cat.x - lastDragX) / dt;
+        lastDragX = cat.x;
+        cat.targetTilt = Math.max(-26, Math.min(26, -dragVx * 0.022));
+      } else if (cat.state !== 'chase' && !cat.perched) {
+        cat.y += (fy - cat.y) * Math.min(1, dt * 14);
+      }
+
+      // Sprite frame stepping
+      const animName = cat.state === 'fall' ? 'drag' : cat.state;
+      if (cat.anim !== animName) { cat.anim = animName; cat.frameIdx = 0; cat.frameElapsed = 0; }
+      cat.frameElapsed += dtMs;
+      const fDur = FRAME_MS[cat.anim] || 200;
+      const variant = config.showRibbon ? 'cat_ribbon' : 'cat';
+      const sheet = sprites[variant][cat.anim];
+      const fw = cat.anim === 'perch' ? 184 : 160;
+      const fh = cat.anim === 'perch' ? 128 : 160;
+      const frameCount = (sheet && sheet.complete && sheet.naturalWidth > 0) ? Math.max(1, Math.floor(sheet.naturalWidth / fw)) : 1;
+      if (cat.frameElapsed >= fDur) {
+        cat.frameIdx = (cat.frameIdx + Math.floor(cat.frameElapsed / fDur)) % frameCount;
+        cat.frameElapsed %= fDur;
+      }
+
+      // Elastic spring & organic breathing
+      const allowFlip = (cat.state === 'walk' || cat.state === 'chase');
+      const targetFacing = (allowFlip && cat.dir < 0) ? -1 : 1;
+      cat.visualFacing += (targetFacing - cat.visualFacing) * Math.min(1, dt * 22);
+      if (Math.abs(cat.visualFacing) < 0.08) cat.visualFacing = targetFacing > 0 ? 0.08 : -0.08;
+
+      let desiredTilt = 0, desiredLean = 0;
+      if (cat.state === 'drag') desiredTilt = cat.targetTilt;
+      else if (cat.state === 'walk') desiredTilt = 1.6 * cat.dir;
+      else if (cat.state === 'chase') desiredTilt = 2.8 * cat.dir;
+      else if ((cat.state === 'idle' || cat.state === 'perch') && pointerPos) {
+        const dx = pointerPos.x - cat.x, dy = pointerPos.y - (cat.y - d.h * 0.5);
+        const dist = Math.hypot(dx, dy);
+        if (dist < 280 && dist > 18) {
+          const nx = Math.max(-1, Math.min(1, dx / 160));
+          const str = 1 - dist / 280;
+          desiredTilt = nx * 3.8 * str;
+          desiredLean = nx * 2.5 * str;
+        }
+      }
+      cat.curiousX += (desiredLean - cat.curiousX) * Math.min(1, dt * 8);
+
+      [cat.sx, cat.vsx] = stepSpring(cat.sx, cat.vsx, 1, 190, 14, dt);
+      [cat.sy, cat.vsy] = stepSpring(cat.sy, cat.vsy, 1, 190, 14, dt);
+      [cat.hopY, cat.vHopY] = stepSpring(cat.hopY, cat.vHopY, 0, 180, 13.5, dt);
+      [cat.tilt, cat.vTilt] = stepSpring(cat.tilt, cat.vTilt, desiredTilt, cat.state === 'drag' ? 95 : 140, cat.state === 'drag' ? 7.5 : 13, dt);
+
+      let bSX = 1, bSY = 1, extraY = 0, extraTilt = 0;
+      if (cat.state === 'idle' || cat.state === 'groom') {
+        const b = Math.sin(cat.breathPhase); bSX = 1 + b * 0.014; bSY = 1 - b * 0.016;
+      } else if (cat.state === 'perch') {
+        const b = Math.sin(cat.breathPhase * 0.85); bSX = 1 + b * 0.018; bSY = 1 - b * 0.022;
+      } else if (cat.state === 'sleep') {
+        const b = Math.sin(cat.breathPhase * 0.65); bSX = 1 + b * 0.022; bSY = 1 + b * 0.028;
+      } else if (cat.state === 'walk') {
+        const h = Math.abs(Math.sin(cat.walkPhase)); extraY = -h * 2.6 * config.scale; bSY = 1 + (h - 0.5) * 0.025; bSX = 1 - (h - 0.5) * 0.02;
+      } else if (cat.state === 'chase') {
+        const h = Math.abs(Math.sin(cat.walkPhase)); extraY = -h * 3.6 * config.scale; bSY = 1 + (h - 0.5) * 0.032; bSX = 1 - (h - 0.5) * 0.025;
+      } else if (cat.state === 'eat') {
+        const n = Math.max(0, Math.sin(cat.breathPhase * 4.5)); bSY = 1 - n * 0.045; bSX = 1 + n * 0.035; extraTilt = n * 3.0;
+      } else if (cat.state === 'happy') {
+        const h = Math.abs(Math.sin(cat.breathPhase * 3.2)); extraY = -h * 5 * config.scale; extraTilt = Math.sin(cat.breathPhase * 3.2) * 3.2;
+      }
+
+      // Draw stars background
+      starsCtx.clearRect(0, 0, vw, vh);
+      if (config.bgTheme !== 'light') {
+        for (const st of stars) {
+          const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(ts * 0.001 * st.speed + st.phase));
+          starsCtx.fillStyle = `rgba(255, 246, 224, ${a.toFixed(2)})`;
+          starsCtx.beginPath();
+          starsCtx.arc(st.x * vw, st.y * vh, st.r, 0, Math.PI * 2);
+          starsCtx.fill();
+        }
+      }
+
+      // Draw cat & particles
+      ctx.clearRect(0, 0, vw, vh);
+
+      // Chase starlight pointer dot
+      if (config.chaseMode && pointerPos && chaseDotAlpha > 0.02) {
+        ctx.save();
+        ctx.fillStyle = config.showRibbon ? `rgba(255,134,184,${chaseDotAlpha})` : `rgba(255,214,72,${chaseDotAlpha})`;
+        ctx.beginPath(); ctx.arc(pointerPos.x, pointerPos.y, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // Soft ground shadow
+      if (!cat.perched && cat.state !== 'drag' && cat.state !== 'fall') {
+        ctx.fillStyle = config.bgTheme === 'light' ? 'rgba(40,30,70,0.12)' : 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(cat.x, cat.y - 1, d.w * 0.34, 6 * config.scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (sheet && sheet.complete && sheet.naturalWidth > 0) {
+        ctx.save();
+        const isDangling = (cat.state === 'drag' || cat.state === 'fall');
+        const pivotY = isDangling ? (cat.y - d.h * 0.86) : cat.y;
+        ctx.translate(cat.x + cat.curiousX, pivotY + cat.hopY + extraY);
+        ctx.rotate((cat.tilt + extraTilt) * Math.PI / 180);
+        ctx.scale(cat.visualFacing * cat.sx * bSX, cat.sy * bSY);
+        const drawY = isDangling ? (-d.h * 0.14) : (-d.h);
+        ctx.drawImage(sheet, (cat.frameIdx % frameCount) * fw, 0, fw, fh, -d.w * 0.5, drawY, d.w, d.h);
+        ctx.restore();
+      }
+
+      // Floating hearts / sparkles
+      ctx.font = 'bold 17px -apple-system, "Segoe UI Symbol", sans-serif';
+      ctx.textAlign = 'center';
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.col;
+        ctx.fillText(p.sym, p.x, p.y);
+      }
+      ctx.globalAlpha = 1;
+
+      requestAnimationFrame(loop);
+    }
+
+    // Initialize!
+    window.addEventListener('resize', resize);
+    resize();
+    applyVisualConfig();
+    cat.x = vw * 0.5;
+    cat.y = floorY();
+    saveConfig();
+    squish(1.08, 0.92);
+    setTimeout(() => say(getTimeGreeting(), 3400), 400);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

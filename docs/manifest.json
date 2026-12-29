@@ -1,0 +1,15 @@
+{
+  "name": "小圆风赛璐璐小黑猫 · 桌面宠物",
+  "short_name": "小黑猫",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#161424",
+  "theme_color": "#161424",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ]
+}

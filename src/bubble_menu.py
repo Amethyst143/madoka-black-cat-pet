@@ -50,7 +50,7 @@ class _MoreCard(QFrame):
         cur_aff = pet.config.affection
 
         prog_hdr = QHBoxLayout()
-        if max_stage < 2:
+        if max_stage < 3:
             target = pet.config.next_threshold_for(max_stage)
             pl = QLabel("🌱 下一阶段形态：???")
             pl.setStyleSheet("color: #ECE8F8; font-size: 11.5px; font-weight: 600; border: none; background: transparent;")
@@ -80,25 +80,27 @@ class _MoreCard(QFrame):
             prog_hdr.addWidget(pn)
             lay.addLayout(prog_hdr)
 
-        st_row = QHBoxLayout()
-        st_row.setSpacing(4)
-        for idx, label, req in [(0, "🐱 小黑猫", 0), (1, "🐈 大黑猫", 100), (2, "🐯 黑老虎", 200)]:
-            unlocked = idx <= max_stage
-            selected = unlocked and (cur_stage == idx)
-            sb = QPushButton(label if unlocked else "🔒 ???")
-            sb.setEnabled(unlocked)
-            sb.setToolTip("点击切换形态" if unlocked else f"好感度达到 {req} 自动解锁")
-            sb.setCursor(Qt.CursorShape.PointingHandCursor if unlocked else Qt.CursorShape.ArrowCursor)
-            bg = accent if selected else ("rgba(255,255,255,28)" if unlocked else "rgba(255,255,255,14)")
-            fg = "#161222" if selected else ("#ECE8F8" if unlocked else "#807C94")
-            sb.setStyleSheet(
-                f"QPushButton {{ background: {bg}; color: {fg}; border: none; border-radius: 8px; "
-                f"padding: 4px 0px; font-size: 11px; font-weight: {'700' if selected else '400'}; }}"
-            )
-            if unlocked:
-                sb.clicked.connect(lambda _=False, s=idx: (menu_win.close(), pet.set_stage(s)))
-            st_row.addWidget(sb)
-        lay.addLayout(st_row)
+        stage_defs = [(0, "🐱 小黑猫", 0), (1, "🐈 大黑猫", 100), (2, "🐯 黑老虎", 200), (3, "🐃 黑水牛", 300)]
+        for row_items in (stage_defs[:2], stage_defs[2:]):
+            st_row = QHBoxLayout()
+            st_row.setSpacing(4)
+            for idx, label, req in row_items:
+                unlocked = idx <= max_stage
+                selected = unlocked and (cur_stage == idx)
+                sb = QPushButton(label if unlocked else "🔒 ???")
+                sb.setEnabled(unlocked)
+                sb.setToolTip("点击切换形态" if unlocked else f"好感度达到 {req} 自动解锁")
+                sb.setCursor(Qt.CursorShape.PointingHandCursor if unlocked else Qt.CursorShape.ArrowCursor)
+                bg = accent if selected else ("rgba(255,255,255,28)" if unlocked else "rgba(255,255,255,14)")
+                fg = "#161222" if selected else ("#ECE8F8" if unlocked else "#807C94")
+                sb.setStyleSheet(
+                    f"QPushButton {{ background: {bg}; color: {fg}; border: none; border-radius: 8px; "
+                    f"padding: 4px 0px; font-size: 11px; font-weight: {'700' if selected else '400'}; }}"
+                )
+                if unlocked:
+                    sb.clicked.connect(lambda _=False, s=idx: (menu_win.close(), pet.set_stage(s)))
+                st_row.addWidget(sb)
+            lay.addLayout(st_row)
 
         lay.addWidget(self._divider())
         lay.addLayout(self._toggle_row("💬 显示气泡台词", pet.config.show_bubbles, pet.toggle_bubbles))
@@ -186,7 +188,7 @@ class BubbleMenuWindow(QWidget):
     """Frameless transparent radial floating bubble menu around the cat."""
 
     RING_W = 380
-    RING_H = 355
+    RING_H = 390
     MORE_W = 252
 
     def __init__(self, pet, open_more: bool = False) -> None:

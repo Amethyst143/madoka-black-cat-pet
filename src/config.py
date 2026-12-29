@@ -27,6 +27,8 @@ class PetConfig:
 
     @staticmethod
     def stage_for_affection(affection: int) -> int:
+        if affection >= 300:
+            return 3
         if affection >= 200:
             return 2
         if affection >= 100:
@@ -35,7 +37,11 @@ class PetConfig:
 
     @staticmethod
     def next_threshold_for(max_stage: int) -> int:
-        return 100 if max_stage <= 0 else 200
+        if max_stage <= 0:
+            return 100
+        if max_stage == 1:
+            return 200
+        return 300
 
     @classmethod
     def load(cls) -> "PetConfig":
@@ -53,7 +59,7 @@ class PetConfig:
         if cfg.scale not in (0.75, 1.0, 1.5, 2.0):
             cfg.scale = 1.0
         by_aff = cls.stage_for_affection(cfg.affection)
-        cfg.max_unlocked_stage = max(by_aff, max(0, min(2, int(cfg.max_unlocked_stage))))
+        cfg.max_unlocked_stage = max(by_aff, max(0, min(3, int(cfg.max_unlocked_stage))))
         cfg.selected_stage = max(0, min(cfg.max_unlocked_stage, int(cfg.selected_stage)))
         return cfg
 

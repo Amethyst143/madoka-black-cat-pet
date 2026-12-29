@@ -330,11 +330,66 @@ namespace MadokaBlackCat
             }
         }
 
+        private bool IsBuffalo { get { return Config.SelectedStage == 3; } }
+
+        private void RunWithBuffaloDelay(Action action)
+        {
+            if (!IsBuffalo)
+            {
+                action();
+                return;
+            }
+            // Black water buffalo reacts delightfully slowly (~580 ms chill pause!)
+            Say("……？", 750);
+            var delayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(580) };
+            delayTimer.Tick += (s, e) =>
+            {
+                delayTimer.Stop();
+                action();
+            };
+            delayTimer.Start();
+        }
+
         private void DecideNextAutonomousState()
         {
             if (_perchedHwnd != IntPtr.Zero)
             {
                 SetState(PetState.Perch);
+                return;
+            }
+
+            // Stage 4 Black Water Buffalo: super chill, loves slowly grazing fresh grass on screen!
+            if (IsBuffalo)
+            {
+                int rb = _rng.Next(100);
+                if (_state == PetState.Eat)
+                {
+                    if (rb < 48) SetState(PetState.Groom, _rng.Next(5200, 8800)); // Sit & blissfully chew cud
+                    else if (rb < 74) SetState(PetState.Eat, _rng.Next(5600, 9600)); // Keep grazing grass
+                    else if (rb < 88) SetState(PetState.Idle, _rng.Next(4800, 8000));
+                    else SetState(PetState.Walk, _rng.Next(4200, 7600));
+                }
+                else if (_state == PetState.Groom)
+                {
+                    if (rb < 46) SetState(PetState.Eat, _rng.Next(5600, 9600));
+                    else if (rb < 70) SetState(PetState.Idle, _rng.Next(4800, 8200));
+                    else if (rb < 85) SetState(PetState.Walk, _rng.Next(4200, 7600));
+                    else SetState(PetState.Sleep, _rng.Next(11000, 19000));
+                }
+                else if (_state == PetState.Sleep)
+                {
+                    if (rb < 55) SetState(PetState.Eat, _rng.Next(5800, 9800));
+                    else if (rb < 82) SetState(PetState.Idle, _rng.Next(5000, 8200));
+                    else SetState(PetState.Sleep, _rng.Next(11000, 19000));
+                }
+                else
+                {
+                    if (rb < 44) SetState(PetState.Eat, _rng.Next(5600, 9600));   // Lower head & graze green grass!
+                    else if (rb < 68) SetState(PetState.Groom, _rng.Next(5200, 8800)); // Chew grass contentedly!
+                    else if (rb < 82) SetState(PetState.Walk, _rng.Next(4500, 7800));
+                    else if (rb < 92) SetState(PetState.Idle, _rng.Next(4800, 8200));
+                    else SetState(PetState.Sleep, _rng.Next(11000, 19000));
+                }
                 return;
             }
 
@@ -621,14 +676,15 @@ namespace MadokaBlackCat
             // Smooth velocity & gravity physics (60 FPS)
             if (_state == PetState.Walk)
             {
-                double targetVx = WalkSpeedPerSec * Config.Scale * _direction;
-                _vx += (targetVx - _vx) * Math.Min(1.0, dtSec * 12.0);
+                double speedMult = IsBuffalo ? 0.42 : 1.0;
+                double targetVx = WalkSpeedPerSec * speedMult * Config.Scale * _direction;
+                _vx += (targetVx - _vx) * Math.Min(1.0, dtSec * (IsBuffalo ? 5.0 : 12.0));
                 double nx = Left + _vx * dtSec;
                 if (nx <= surfaceLeft) { nx = surfaceLeft; _direction = 1; _vx = Math.Abs(_vx) * 0.4; }
                 else if (nx >= surfaceRight) { nx = surfaceRight; _direction = -1; _vx = -Math.Abs(_vx) * 0.4; }
                 Left = nx;
                 Top = surfaceTop;
-                _walkPhase += dtSec * 10.5;
+                _walkPhase += dtSec * (IsBuffalo ? 5.2 : 10.5);
                 if (_perchedHwnd != IntPtr.Zero) _perchRelX = nx - surfaceLeft;
             }
             else if (_state == PetState.Fall)
@@ -790,10 +846,28 @@ namespace MadokaBlackCat
             }
             else if (_state == PetState.Eat)
             {
-                double nibble = Math.Sin(_breathPhase * 4.5);
-                breathSY = 1.0 - Math.Max(0, nibble) * 0.045;
-                breathSX = 1.0 + Math.Max(0, nibble) * 0.035;
-                extraTilt = Math.Max(0, nibble) * 3.0;
+                if (IsBuffalo)
+                {
+                    // Slow peaceful grass-chewing motion!
+                    double chew = Math.Sin(_breathPhase * 1.45);
+                    breathSY = 1.0 - Math.Max(0, chew) * 0.028;
+                    breathSX = 1.0 + Math.Max(0, chew) * 0.022;
+                    extraTilt = Math.Max(0, chew) * 1.6;
+                }
+                else
+                {
+                    double nibble = Math.Sin(_breathPhase * 4.5);
+                    breathSY = 1.0 - Math.Max(0, nibble) * 0.045;
+                    breathSX = 1.0 + Math.Max(0, nibble) * 0.035;
+                    extraTilt = Math.Max(0, nibble) * 3.0;
+                }
+            }
+            else if (_state == PetState.Groom && IsBuffalo)
+            {
+                // Blissfully chewing cud slowly
+                double chew = Math.Sin(_breathPhase * 1.35);
+                breathSY = 1.0 - Math.Max(0, chew) * 0.024;
+                breathSX = 1.0 + Math.Max(0, chew) * 0.024;
             }
             else if (_state == PetState.Happy)
             {
@@ -850,13 +924,14 @@ namespace MadokaBlackCat
             {
                 _state = PetState.Chase;
                 _direction = dx > 0 ? 1 : -1;
-                double targetVx = ChaseSpeedPerSec * Config.Scale * _direction;
-                _vx += (targetVx - _vx) * Math.Min(1.0, dtSec * 10.0);
+                double chaseMult = IsBuffalo ? 0.38 : 1.0;
+                double targetVx = ChaseSpeedPerSec * chaseMult * Config.Scale * _direction;
+                _vx += (targetVx - _vx) * Math.Min(1.0, dtSec * (IsBuffalo ? 4.5 : 10.0));
                 double nx = Left + _vx * dtSec;
                 nx = Math.Max(surfaceLeft, Math.Min(nx, surfaceRight));
                 Left = nx;
                 Top = surfaceTop;
-                _walkPhase += dtSec * 10.5;
+                _walkPhase += dtSec * (IsBuffalo ? 5.2 : 10.5);
                 if (_perchedHwnd != IntPtr.Zero) _perchRelX = nx - surfaceLeft;
             }
             else if (_state == PetState.Chase)
@@ -945,20 +1020,25 @@ namespace MadokaBlackCat
 
             if (now >= _strokeCooldownUntil && _strokeDistance >= 85 && _strokeReversals >= 2)
             {
-                _strokeCooldownUntil = now + 2600;
+                _strokeCooldownUntil = now + (IsBuffalo ? 3600 : 2600);
                 _strokeDistance = 0;
                 _strokeReversals = 0;
-                bool evolved = AddAffection(1);
-                if (!evolved)
+                RunWithBuffaloDelay(() =>
                 {
-                    if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy, 2200);
-                    TriggerSquish(1.08, 0.92, -4.0, (_rng.Next(2) == 0 ? -4.0 : 4.0));
-                    SpawnHearts(4);
-                    Voice.PlayPurr();
-                    Say(Config.SelectedStage == 2
-                        ? FortuneService.Pick("呼噜呼噜…本虎勉强让你rua一会儿 ♥", "咕噜噜…好舒服嗷呜♪")
-                        : FortuneService.Pick("呼噜呼噜…好舒服喵 ♥", "再多摸摸我嘛~ ♥", "咪呜…要融化啦♪"), 2200);
-                }
+                    bool evolved = AddAffection(1);
+                    if (!evolved)
+                    {
+                        if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy, IsBuffalo ? 3200 : 2200);
+                        TriggerSquish(1.06, 0.94, IsBuffalo ? -2.0 : -4.0, (_rng.Next(2) == 0 ? -3.0 : 3.0));
+                        SpawnHearts(4);
+                        Voice.PlayPurr();
+                        Say(IsBuffalo
+                            ? FortuneService.Pick("……嗯？（慢半拍）呼……好舒服哞 ♥", "慢慢摸……我不急……哞~~~")
+                            : (Config.SelectedStage == 2
+                                ? FortuneService.Pick("呼噜呼噜…本虎勉强让你rua一会儿 ♥", "咕噜噜…好舒服嗷呜♪")
+                                : FortuneService.Pick("呼噜呼噜…好舒服喵 ♥", "再多摸摸我嘛~ ♥", "咪呜…要融化啦♪")), 2600);
+                    }
+                });
             }
         }
 
@@ -1045,9 +1125,11 @@ namespace MadokaBlackCat
                 TriggerSquish(0.86, 1.18, -14.0, 6.0);
                 SpawnHearts(12);
                 Voice.PlayEvolveFanfare();
-                Say(unlockedNow == 2
-                    ? "嗷呜！！进化成奶凶黑色大老虎啦！！✨"
-                    : "喵呜！！小黑猫长成优雅大黑猫啦！！✨", 3600);
+                Say(unlockedNow == 3
+                    ? "哞~~~~！！进化成憨憨黑水牛啦！！✨"
+                    : (unlockedNow == 2
+                        ? "嗷呜！！进化成奶凶黑色大老虎啦！！✨"
+                        : "喵呜！！小黑猫长成优雅大黑猫啦！！✨"), 3800);
                 RenderSprite(0.016);
                 ShowEvolutionPopup(unlockedNow);
                 return true;
@@ -1093,58 +1175,80 @@ namespace MadokaBlackCat
             Voice.PlayPet();
             if (stage == 0) Say("变回软萌小黑猫啦~ 怀念小时候喵 ♥", 2400);
             else if (stage == 1) Say("优雅大黑猫闪亮登场喵♪", 2400);
-            else Say("嗷呜！奶凶黑老虎出动啦！", 2400);
+            else if (stage == 2) Say("嗷呜！奶凶黑老虎出动啦！", 2400);
+            else
+            {
+                if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Eat, 7200);
+                Say("哞~~~~ 慢悠悠地来吃口草啦……", 3200);
+            }
             RenderSprite(0.016);
         }
 
         public void PetCat()
         {
             bool wasSleeping = (_state == PetState.Sleep);
-            bool evolved = AddAffection(1);
-            if (evolved) return;
-            TriggerSquish(0.92, 1.09, -7.0, (_rng.Next(2) == 0 ? -4.5 : 4.5));
-            SpawnHearts(3);
-            if (wasSleeping)
+            RunWithBuffaloDelay(() =>
             {
-                if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Stretch, 1720);
-                Voice.PlaySleepy();
-                Say(FortuneService.Pick("唔喵…伸个大懒腰~♪", "睡醒啦，伸伸懒腰~"), 2200);
-            }
-            else
-            {
-                if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy);
-                Voice.PlayPet();
-                if (Config.SelectedStage == 2)
-                    Say(FortuneService.Pick("嗷呜~ ♥", "本大王勉强让你摸一下！", "呼噜噜…虎头也要摸摸♪", "才不是大猫咪呢嗷呜！"), 2200);
+                bool evolved = AddAffection(1);
+                if (evolved) return;
+                TriggerSquish(IsBuffalo ? 0.96 : 0.92, IsBuffalo ? 1.04 : 1.09, IsBuffalo ? -2.5 : -7.0, (_rng.Next(2) == 0 ? -3.5 : 3.5));
+                SpawnHearts(3);
+                if (wasSleeping)
+                {
+                    if (_perchedHwnd == IntPtr.Zero) SetState(IsBuffalo ? PetState.Eat : PetState.Stretch, IsBuffalo ? 6500 : 1720);
+                    Voice.PlaySleepy();
+                    Say(IsBuffalo
+                        ? FortuneService.Pick("哞……睡醒了……先吃口草……", "……嗯？天亮了吗……哞~")
+                        : FortuneService.Pick("唔喵…伸个大懒腰~♪", "睡醒啦，伸伸懒腰~"), 2600);
+                }
                 else
-                    Say(FortuneService.Pick("喵~ ♥", "呼噜呼噜…", "摸摸头真舒服喵", "才不是丘比呢喵！", "蹭蹭你~"), 2200);
-            }
+                {
+                    if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Happy, IsBuffalo ? 3200 : 2300);
+                    Voice.PlayPet();
+                    if (IsBuffalo)
+                        Say(FortuneService.Pick("哞……（慢半拍才反应过来）", "……嗯？哦，在摸我呀，哞~ ♥", "慢点……让我先咽下这口草……", "哞~~~~ 不急，慢慢来 ♥"), 2800);
+                    else if (Config.SelectedStage == 2)
+                        Say(FortuneService.Pick("嗷呜~ ♥", "本大王勉强让你摸一下！", "呼噜噜…虎头也要摸摸♪", "才不是大猫咪呢嗷呜！"), 2200);
+                    else
+                        Say(FortuneService.Pick("喵~ ♥", "呼噜呼噜…", "摸摸头真舒服喵", "才不是丘比呢喵！", "蹭蹭你~"), 2200);
+                }
+            });
         }
 
         public void FeedCat()
         {
-            bool evolved = AddAffection(2);
-            if (evolved) return;
-            if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Eat);
-            TriggerSquish(1.07, 0.93, -3.0, -2.5);
-            SpawnHearts(2);
-            Voice.PlayEat();
-            Say(Config.SelectedStage == 2
-                ? FortuneService.Pick("嗷呜！大鱼干真香♪", "嚼嚼嚼…虎虎还要吃！", "幸福的味道 ♥")
-                : FortuneService.Pick("小鱼干真好吃♪", "嚼嚼嚼…喵！", "幸福的味道 ♥", "还要一条小鱼干~"), 2600);
+            RunWithBuffaloDelay(() =>
+            {
+                bool evolved = AddAffection(2);
+                if (evolved) return;
+                if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Eat, IsBuffalo ? 6800 : 3100);
+                TriggerSquish(1.05, 0.95, -2.0, -1.5);
+                SpawnHearts(2);
+                Voice.PlayEat();
+                Say(IsBuffalo
+                    ? FortuneService.Pick("唔……新鲜青草……慢慢嚼……", "吧唧…吧唧…真香啊哞♪", "吃一口草，歇三秒……哞 ♥")
+                    : (Config.SelectedStage == 2
+                        ? FortuneService.Pick("嗷呜！大鱼干真香♪", "嚼嚼嚼…虎虎还要吃！", "幸福的味道 ♥")
+                        : FortuneService.Pick("小鱼干真好吃♪", "嚼嚼嚼…喵！", "幸福的味道 ♥", "还要一条小鱼干~")), 2900);
+            });
         }
 
         public void FeedAndPetCombo()
         {
-            bool evolved = AddAffection(2);
-            if (evolved) return;
-            if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Eat);
-            TriggerSquish(1.08, 0.92, -5.0, 3.0);
-            SpawnHearts(4);
-            Voice.PlayEat();
-            Say(Config.SelectedStage == 2
-                ? FortuneService.Pick("一边啃鱼干一边被摸头，本虎很满意 ♥", "嚼嚼嚼…最喜欢你啦嗷呜♪")
-                : FortuneService.Pick("一边吃小鱼干一边被摸头好幸福喵 ♥", "嚼嚼嚼…最喜欢你啦♪"), 2600);
+            RunWithBuffaloDelay(() =>
+            {
+                bool evolved = AddAffection(2);
+                if (evolved) return;
+                if (_perchedHwnd == IntPtr.Zero) SetState(PetState.Eat, IsBuffalo ? 7200 : 3100);
+                TriggerSquish(1.06, 0.94, -3.0, 2.0);
+                SpawnHearts(4);
+                Voice.PlayEat();
+                Say(IsBuffalo
+                    ? FortuneService.Pick("一边慢慢吃草一边被摸头……哞~~~~ ♥", "……真安逸啊……再嚼两口……")
+                    : (Config.SelectedStage == 2
+                        ? FortuneService.Pick("一边啃鱼干一边被摸头，本虎很满意 ♥", "嚼嚼嚼…最喜欢你啦嗷呜♪")
+                        : FortuneService.Pick("一边吃小鱼干一边被摸头好幸福喵 ♥", "嚼嚼嚼…最喜欢你啦♪")), 2900);
+            });
         }
 
         public void OpenDailyFortune()

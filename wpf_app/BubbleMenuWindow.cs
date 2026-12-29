@@ -35,7 +35,7 @@ namespace MadokaBlackCat
             ShowInTaskbar = false;
             ResizeMode = ResizeMode.NoResize;
             Width = RingWidth + MoreCardWidth + 16;
-            Height = 382;
+            Height = 416;
 
             Color accentColor = pet.Config.ShowRibbon
                 ? Color.FromRgb(255, 134, 184)
@@ -238,7 +238,7 @@ namespace MadokaBlackCat
             int curAff = _pet.Config.Affection;
 
             var progHdr = new DockPanel { Margin = new Thickness(0, 2, 0, 4) };
-            if (maxStage < 2)
+            if (maxStage < 3)
             {
                 int nextTarget = AppConfig.NextThresholdFor(maxStage);
                 progHdr.Children.Add(new TextBlock
@@ -301,12 +301,13 @@ namespace MadokaBlackCat
                 stack.Children.Add(progHdr);
             }
 
-            var stageGrid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 4) };
+            var stageGrid = new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 4) };
             var stageDefs = new[]
             {
                 Tuple.Create(0, "🐱 小黑猫", 0),
                 Tuple.Create(1, "🐈 大黑猫", 100),
-                Tuple.Create(2, "🐯 黑老虎", 200)
+                Tuple.Create(2, "🐯 黑老虎", 200),
+                Tuple.Create(3, "🐃 黑水牛", 300)
             };
             foreach (var sd in stageDefs)
             {
@@ -316,7 +317,7 @@ namespace MadokaBlackCat
                 var stBtn = new Button
                 {
                     Content = unlocked ? sd.Item2 : "🔒 ???",
-                    Margin = new Thickness(2, 0, 2, 0),
+                    Margin = new Thickness(2, 2, 2, 2),
                     Padding = new Thickness(0, 4.5, 0, 4.5),
                     Background = selected
                         ? (Brush)accentBrush

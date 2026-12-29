@@ -98,6 +98,8 @@ namespace MadokaBlackCat
             int st = Stage;
             PlayAsync(() =>
             {
+                if (st == 3)
+                    return SynthMoo(1.15, 0.96 + _rng.NextDouble() * 0.08);
                 if (st == 2)
                     return SynthMeow(0.52, 460 * p, 720 * p, 420 * p, 0.34, trillHz: 26.0, trillDepth: 22.0, formantScale: fs);
                 return SynthMeow(0.46, 540 * p, 830 * p, 565 * p, 0.36, formantScale: fs);
@@ -108,7 +110,11 @@ namespace MadokaBlackCat
         {
             if (!Enabled) return;
             int st = Stage;
-            PlayAsync(() => SynthPurr(1.15, st));
+            PlayAsync(() =>
+            {
+                if (st == 3) return SynthMoo(1.35, 0.88);
+                return SynthPurr(1.15, st);
+            });
         }
 
         public void PlayEat()
@@ -116,15 +122,29 @@ namespace MadokaBlackCat
             if (!Enabled) return;
             double p = JitterPitch();
             double fs = StageFormantScale();
-            PlayAsync(() => Concat(
-                SynthMeow(0.24, 620 * p, 900 * p, 720 * p, 0.45, formantScale: fs),
-                Silence(0.05),
-                SynthCrunch(0.075, 19),
-                Silence(0.065),
-                SynthCrunch(0.075, 31),
-                Silence(0.065),
-                SynthCrunch(0.075, 47)
-            ));
+            int st = Stage;
+            PlayAsync(() =>
+            {
+                if (st == 3)
+                {
+                    return Concat(
+                        SynthMoo(0.75, 0.92),
+                        Silence(0.14),
+                        SynthGrassChew(0.16, 19),
+                        Silence(0.18),
+                        SynthGrassChew(0.16, 37)
+                    );
+                }
+                return Concat(
+                    SynthMeow(0.24, 620 * p, 900 * p, 720 * p, 0.45, formantScale: fs),
+                    Silence(0.05),
+                    SynthCrunch(0.075, 19),
+                    Silence(0.065),
+                    SynthCrunch(0.075, 31),
+                    Silence(0.065),
+                    SynthCrunch(0.075, 47)
+                );
+            });
         }
 
         public void PlayTrill()
@@ -132,7 +152,12 @@ namespace MadokaBlackCat
             if (!Enabled) return;
             double p = JitterPitch();
             double fs = StageFormantScale();
-            PlayAsync(() => SynthMeow(0.44, 550 * p, 950 * p, 840 * p, 0.58, trillHz: 30.0, trillDepth: 28.0, formantScale: fs));
+            int st = Stage;
+            PlayAsync(() =>
+            {
+                if (st == 3) return SynthMoo(1.05, 1.04);
+                return SynthMeow(0.44, 550 * p, 950 * p, 840 * p, 0.58, trillHz: 30.0, trillDepth: 28.0, formantScale: fs);
+            });
         }
 
         public void PlaySleepy()
@@ -140,10 +165,15 @@ namespace MadokaBlackCat
             if (!Enabled) return;
             double p = JitterPitch() * 0.94;
             double fs = StageFormantScale();
-            PlayAsync(() => SynthMeow(0.58, 480 * p, 590 * p, 395 * p, 0.28,
-                f1: new[] { 460.0, 860.0, 500.0 },
-                f2: new[] { 2150.0, 1580.0, 1080.0 },
-                formantScale: fs));
+            int st = Stage;
+            PlayAsync(() =>
+            {
+                if (st == 3) return SynthMoo(1.30, 0.84);
+                return SynthMeow(0.58, 480 * p, 590 * p, 395 * p, 0.28,
+                    f1: new[] { 460.0, 860.0, 500.0 },
+                    f2: new[] { 2150.0, 1580.0, 1080.0 },
+                    formantScale: fs);
+            });
         }
 
         public void PlayPlayful()
@@ -154,6 +184,8 @@ namespace MadokaBlackCat
             int st = Stage;
             PlayAsync(() =>
             {
+                if (st == 3)
+                    return SynthMoo(0.95, 1.06);
                 if (st == 2)
                 {
                     return Concat(
@@ -181,10 +213,12 @@ namespace MadokaBlackCat
                 SynthChime(0.11, 659.25),
                 SynthChime(0.11, 783.99),
                 SynthChime(0.22, 1046.50),
-                Silence(0.06),
-                st == 2
-                    ? SynthMeow(0.58, 440 * p, 780 * p, 390 * p, 0.38, trillHz: 26.0, trillDepth: 28.0, formantScale: fs)
-                    : SynthMeow(0.50, 560 * p, 920 * p, 640 * p, 0.46, trillHz: 28.0, trillDepth: 22.0, formantScale: fs)
+                Silence(0.08),
+                st == 3
+                    ? SynthMoo(1.35, 0.96)
+                    : (st == 2
+                        ? SynthMeow(0.58, 440 * p, 780 * p, 390 * p, 0.38, trillHz: 26.0, trillDepth: 28.0, formantScale: fs)
+                        : SynthMeow(0.50, 560 * p, 920 * p, 640 * p, 0.46, trillHz: 28.0, trillDepth: 22.0, formantScale: fs))
             ));
         }
 
@@ -376,6 +410,81 @@ namespace MadokaBlackCat
                 outBuf[i] = (float)(lp.Process(rumble * flutter * breath) * env);
             }
             return Normalize(outBuf, 0.58f);
+        }
+
+        private static float[] SynthMoo(double dur, double pitchScale)
+        {
+            // Deep, resonant, gentle low water-buffalo "Mooooo~" (88 - 122 Hz with warm bovine formants)
+            int n = (int)(SampleRate * dur);
+            var outBuf = new float[n];
+            var bp1 = new Biquad();
+            var bp2 = new Biquad();
+            var bp3 = new Biquad();
+            var lp = new Biquad();
+            lp.SetLowpass(1650.0, 0.75);
+
+            double phase = 0.0;
+            var rng = new Random(909);
+
+            for (int i = 0; i < n; i++)
+            {
+                double t = (double)i / n;
+                double sec = (double)i / SampleRate;
+                double f0 = SmoothCurve(t, 94.0 * pitchScale, 124.0 * pitchScale, 82.0 * pitchScale, 0.38);
+                f0 += Math.Sin(2.0 * Math.PI * 4.2 * sec) * 2.4; // Slow natural bovine vibrato
+
+                phase += f0 / SampleRate;
+                if (phase >= 1.0) phase -= 1.0;
+
+                // Rich buzzy bovine glottal wave (harmonics 1..9)
+                double p2 = 2.0 * Math.PI * phase;
+                double glottal =
+                    0.46 * Math.Sin(p2) +
+                    0.34 * Math.Sin(2.0 * p2) +
+                    0.26 * Math.Sin(3.0 * p2) +
+                    0.20 * Math.Sin(4.0 * p2) +
+                    0.15 * Math.Sin(5.0 * p2) +
+                    0.11 * Math.Sin(6.0 * p2) +
+                    0.08 * Math.Sin(7.0 * p2) +
+                    0.05 * Math.Sin(8.0 * p2);
+                double src = glottal + (rng.NextDouble() * 2.0 - 1.0) * 0.06;
+
+                if ((i & 15) == 0)
+                {
+                    // "Mmm" -> "ooo" -> "uuu" deep bovine vocal tract
+                    bp1.SetBandpass(SmoothCurve(t, 260.0, 450.0, 290.0, 0.42), 3.6);
+                    bp2.SetBandpass(SmoothCurve(t, 760.0, 1080.0, 720.0, 0.45), 4.5);
+                    bp3.SetBandpass(SmoothCurve(t, 1650.0, 1850.0, 1450.0, 0.45), 5.0);
+                }
+
+                double y = 1.9 * bp1.Process(src) + 1.25 * bp2.Process(src) + 0.35 * bp3.Process(src);
+                y = lp.Process(y);
+
+                double env;
+                if (t < 0.18) env = Math.Sin((t / 0.18) * Math.PI * 0.5);
+                else if (t < 0.74) env = 1.0 - 0.15 * ((t - 0.18) / 0.56);
+                else env = 0.85 * Math.Cos(((t - 0.74) / 0.26) * Math.PI * 0.5);
+
+                outBuf[i] = (float)(y * env);
+            }
+            return Normalize(outBuf, 0.78f);
+        }
+
+        private static float[] SynthGrassChew(double dur, int seed)
+        {
+            // Soft slow rhythmic grass-munching crunch
+            int n = (int)(SampleRate * dur);
+            var outBuf = new float[n];
+            var bp = new Biquad();
+            bp.SetBandpass(1450.0, 1.4);
+            var rng = new Random(seed);
+            for (int i = 0; i < n; i++)
+            {
+                double t = (double)i / n;
+                double env = Math.Sin(t * Math.PI);
+                outBuf[i] = (float)(bp.Process(rng.NextDouble() * 2.0 - 1.0) * env);
+            }
+            return Normalize(outBuf, 0.38f);
         }
 
         private static float[] SynthCrunch(double dur, int seed)

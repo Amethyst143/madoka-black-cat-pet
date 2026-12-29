@@ -37,6 +37,7 @@ class PetStateMachine:
     def __init__(self) -> None:
         self.state: PetState = PetState.IDLE
         self.direction: int = 1
+        self.buffalo_mode: bool = False
         self._remaining_ms: int = self._roll_duration(PetState.IDLE)
 
     def _roll_duration(self, state: PetState) -> int:
@@ -64,6 +65,40 @@ class PetStateMachine:
         return True
 
     def _decide_next(self) -> None:
+        if self.buffalo_mode:
+            # Stage 4 Black Water Buffalo: chill, loves slowly grazing fresh grass on screen!
+            rb = random.randrange(100)
+            if self.state == PetState.EAT:
+                if rb < 48:
+                    self.set_state(PetState.GROOM, random.randint(5200, 8800))
+                elif rb < 74:
+                    self.set_state(PetState.EAT, random.randint(5600, 9600))
+                elif rb < 88:
+                    self.set_state(PetState.IDLE, random.randint(4800, 8000))
+                else:
+                    self.set_state(PetState.WALK, random.randint(4200, 7600))
+            elif self.state == PetState.GROOM:
+                if rb < 46:
+                    self.set_state(PetState.EAT, random.randint(5600, 9600))
+                elif rb < 70:
+                    self.set_state(PetState.IDLE, random.randint(4800, 8200))
+                elif rb < 85:
+                    self.set_state(PetState.WALK, random.randint(4200, 7600))
+                else:
+                    self.set_state(PetState.SLEEP, random.randint(11000, 19000))
+            else:
+                if rb < 44:
+                    self.set_state(PetState.EAT, random.randint(5600, 9600))
+                elif rb < 68:
+                    self.set_state(PetState.GROOM, random.randint(5200, 8800))
+                elif rb < 82:
+                    self.set_state(PetState.WALK, random.randint(4500, 7800))
+                elif rb < 92:
+                    self.set_state(PetState.IDLE, random.randint(4800, 8200))
+                else:
+                    self.set_state(PetState.SLEEP, random.randint(11000, 19000))
+            return
+
         sleepy_bonus = 24 if is_late_night() else 12
         if self.state == PetState.IDLE:
             next_state = random.choices(

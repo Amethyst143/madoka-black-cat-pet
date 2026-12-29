@@ -171,6 +171,56 @@ def _synth_purr(dur: float = 1.15, stage: int = 0) -> list[float]:
     return _normalize(out, 0.58)
 
 
+def _synth_moo(dur: float = 1.15, pitch_scale: float = 1.0) -> list[float]:
+    n = int(SAMPLE_RATE * dur)
+    out = [0.0] * n
+    bp1, bp2, bp3, lp = _Biquad(), _Biquad(), _Biquad(), _Biquad()
+    lp.set_lowpass(1650.0, 0.75)
+    phase = 0.0
+    rng = random.Random(909)
+    for i in range(n):
+        t = i / n
+        sec = i / SAMPLE_RATE
+        f0 = _curve(t, 94.0 * pitch_scale, 124.0 * pitch_scale, 82.0 * pitch_scale, 0.38)
+        f0 += math.sin(2.0 * math.pi * 4.2 * sec) * 2.4
+        phase += f0 / SAMPLE_RATE
+        if phase >= 1.0:
+            phase -= 1.0
+        p2 = 2.0 * math.pi * phase
+        glottal = (
+            0.46 * math.sin(p2)
+            + 0.34 * math.sin(2.0 * p2)
+            + 0.26 * math.sin(3.0 * p2)
+            + 0.20 * math.sin(4.0 * p2)
+            + 0.15 * math.sin(5.0 * p2)
+            + 0.11 * math.sin(6.0 * p2)
+            + 0.08 * math.sin(7.0 * p2)
+            + 0.05 * math.sin(8.0 * p2)
+        )
+        src = glottal + rng.uniform(-1.0, 1.0) * 0.06
+        if (i & 15) == 0:
+            bp1.set_bandpass(_curve(t, 260.0, 450.0, 290.0, 0.42), 3.6)
+            bp2.set_bandpass(_curve(t, 760.0, 1080.0, 720.0, 0.45), 4.5)
+            bp3.set_bandpass(_curve(t, 1650.0, 1850.0, 1450.0, 0.45), 5.0)
+        y = lp.process(1.9 * bp1.process(src) + 1.25 * bp2.process(src) + 0.35 * bp3.process(src))
+        if t < 0.18:
+            env = math.sin((t / 0.18) * math.pi * 0.5)
+        elif t < 0.74:
+            env = 1.0 - 0.15 * ((t - 0.18) / 0.56)
+        else:
+            env = 0.85 * math.cos(((t - 0.74) / 0.26) * math.pi * 0.5)
+        out[i] = y * env
+    return _normalize(out, 0.78)
+
+
+def _synth_grass_chew(dur: float = 0.16, seed: int = 19) -> list[float]:
+    n = int(SAMPLE_RATE * dur)
+    bp = _Biquad()
+    bp.set_bandpass(1450.0, 1.4)
+    rng = random.Random(seed)
+    return _normalize([bp.process(rng.uniform(-1.0, 1.0)) * math.sin((i / n) * math.pi) for i in range(n)], 0.38)
+
+
 def _synth_crunch(dur: float = 0.075, seed: int = 19) -> list[float]:
     n = int(SAMPLE_RATE * dur)
     bp = _Biquad()
@@ -184,7 +234,7 @@ class KittenVoice:
 
     def __init__(self, enabled: bool = True, stage: int = 0) -> None:
         self.enabled = enabled
-        self.stage = max(0, min(2, stage))
+        self.stage = max(0, min(3, stage))
         self._lock = threading.Lock()
         self._tmp_dir = tempfile.mkdtemp(prefix="madokacat_voice_")
 
@@ -209,7 +259,9 @@ class KittenVoice:
         if not self.enabled:
             return
         p, fs, st = self._pitch(), self._formant_scale(), self.stage
-        if st == 2:
+        if st == 3:
+            self._play_async(lambda: _synth_moo(1.15, random.uniform(0.96, 1.04)))
+        elif st == 2:
             self._play_async(lambda: _synth_meow(0.52, 460 * p, 720 * p, 420 * p, 0.34, 26.0, 22.0, formant_scale=fs))
         else:
             self._play_async(lambda: _synth_meow(0.46, 540 * p, 830 * p, 565 * p, 0.36, formant_scale=fs))
@@ -218,12 +270,24 @@ class KittenVoice:
         if not self.enabled:
             return
         st = self.stage
-        self._play_async(lambda: _synth_purr(1.15, st))
+        if st == 3:
+            self._play_async(lambda: _synth_moo(1.35, 0.88))
+        else:
+            self._play_async(lambda: _synth_purr(1.15, st))
 
     def play_eat(self) -> None:
         if not self.enabled:
             return
-        p, fs = self._pitch(), self._formant_scale()
+        p, fs, st = self._pitch(), self._formant_scale(), self.stage
+        if st == 3:
+            self._play_async(
+                lambda: _synth_moo(0.75, 0.92)
+                + _silence(0.14)
+                + _synth_grass_chew(0.16, 19)
+                + _silence(0.18)
+                + _synth_grass_chew(0.16, 37)
+            )
+            return
         self._play_async(
             lambda: _synth_meow(0.24, 620 * p, 900 * p, 720 * p, 0.45, formant_scale=fs)
             + _silence(0.05)
@@ -237,13 +301,19 @@ class KittenVoice:
     def play_trill(self) -> None:
         if not self.enabled:
             return
-        p, fs = self._pitch(), self._formant_scale()
-        self._play_async(lambda: _synth_meow(0.44, 550 * p, 950 * p, 840 * p, 0.58, 30.0, 28.0, formant_scale=fs))
+        p, fs, st = self._pitch(), self._formant_scale(), self.stage
+        if st == 3:
+            self._play_async(lambda: _synth_moo(1.05, 1.04))
+        else:
+            self._play_async(lambda: _synth_meow(0.44, 550 * p, 950 * p, 840 * p, 0.58, 30.0, 28.0, formant_scale=fs))
 
     def play_sleepy(self) -> None:
         if not self.enabled:
             return
-        p, fs = self._pitch() * 0.94, self._formant_scale()
+        p, fs, st = self._pitch() * 0.94, self._formant_scale(), self.stage
+        if st == 3:
+            self._play_async(lambda: _synth_moo(1.30, 0.84))
+            return
         self._play_async(
             lambda: _synth_meow(
                 0.58, 480 * p, 590 * p, 395 * p, 0.28,
@@ -256,7 +326,9 @@ class KittenVoice:
         if not self.enabled:
             return
         p, fs, st = self._pitch(), self._formant_scale(), self.stage
-        if st == 2:
+        if st == 3:
+            self._play_async(lambda: _synth_moo(0.95, 1.06))
+        elif st == 2:
             self._play_async(
                 lambda: _synth_meow(0.22, 520 * p, 780 * p, 520 * p, 0.45, 28.0, 26.0, formant_scale=fs)
                 + _silence(0.04)
@@ -278,11 +350,15 @@ class KittenVoice:
             + _synth_chime(0.11, 659.25)
             + _synth_chime(0.11, 783.99)
             + _synth_chime(0.22, 1046.50)
-            + _silence(0.06)
+            + _silence(0.08)
             + (
-                _synth_meow(0.58, 440 * p, 780 * p, 390 * p, 0.38, 26.0, 28.0, formant_scale=fs)
-                if st == 2
-                else _synth_meow(0.50, 560 * p, 920 * p, 640 * p, 0.46, 28.0, 22.0, formant_scale=fs)
+                _synth_moo(1.35, 0.96)
+                if st == 3
+                else (
+                    _synth_meow(0.58, 440 * p, 780 * p, 390 * p, 0.38, 26.0, 28.0, formant_scale=fs)
+                    if st == 2
+                    else _synth_meow(0.50, 560 * p, 920 * p, 640 * p, 0.46, 28.0, 22.0, formant_scale=fs)
+                )
             )
         )
 

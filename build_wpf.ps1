@@ -30,7 +30,7 @@ $argsList = @(
     "/resource:assets\icon.png,icon.png"
 )
 
-foreach ($variant in @("cat", "cat_ribbon", "bigcat", "bigcat_ribbon", "tiger", "tiger_ribbon")) {
+foreach ($variant in @("cat", "cat_ribbon", "bigcat", "bigcat_ribbon", "tiger", "tiger_ribbon", "buffalo", "buffalo_ribbon")) {
     foreach ($anim in @("idle", "walk", "chase", "sleep", "drag", "happy", "eat", "groom", "perch", "stretch")) {
         if ($variant -ne "cat" -and $variant -ne "cat_ribbon" -and ($anim -eq "chase" -or $anim -eq "stretch")) {
             continue

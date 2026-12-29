@@ -56,7 +56,7 @@ namespace MadokaBlackCat
             };
             badge.Child = new TextBlock
             {
-                Text = newStage == 2 ? "👑 终极形态进化解锁！" : "✨ 成长形态进化解锁！",
+                Text = newStage == 3 ? "🐃 隐藏终极形态解锁！" : (newStage == 2 ? "👑 终极形态进化解锁！" : "✨ 成长形态进化解锁！"),
                 Foreground = accentBrush,
                 FontFamily = new FontFamily("Microsoft YaHei UI"),
                 FontSize = 12,
@@ -85,12 +85,14 @@ namespace MadokaBlackCat
             imgBorder.Child = img;
             stack.Children.Add(imgBorder);
 
-            string title = newStage == 2
-                ? "进化成了「奶凶黑色大老虎」！"
-                : "小黑猫长成「优雅大黑猫」啦！";
-            string desc = newStage == 2
-                ? "好感度突破 200！额头长出了淡淡的「王」字虎纹，连叫声都变成了奶凶的「嗷呜~」，但依然最喜欢蹭你手心 ♥"
-                : "好感度突破 100！在你的陪伴下，小黑猫长高了，尾巴变得毛茸茸，叫声也更温柔啦♪";
+            string title = newStage == 3
+                ? "进化成了「憨憨黑水牛」！！"
+                : (newStage == 2 ? "进化成了「奶凶黑色大老虎」！" : "小黑猫长成「优雅大黑猫」啦！");
+            string desc = newStage == 3
+                ? "好感度突破 300！连大老虎都佛系进化成了一头慢悠悠的黑水牛——它反应总是慢半拍，平时最爱在桌面上慢慢吃青草，还会发出低沉温柔的「哞~~~」 ♥"
+                : (newStage == 2
+                    ? "好感度突破 200！额头长出了淡淡的「王」字虎纹，连叫声都变成了奶凶的「嗷呜~」，但依然最喜欢蹭你手心 ♥"
+                    : "好感度突破 100！在你的陪伴下，小黑猫长高了，尾巴变得毛茸茸，叫声也更温柔啦♪");
 
             stack.Children.Add(new TextBlock
             {
@@ -135,7 +137,7 @@ namespace MadokaBlackCat
 
             var okBtn = new Button
             {
-                Content = newStage == 2 ? "摸摸奶凶大老虎 ♥" : "摸摸优雅大黑猫 ♥",
+                Content = newStage == 3 ? "摸摸憨憨黑水牛 ♥" : (newStage == 2 ? "摸摸奶凶大老虎 ♥" : "摸摸优雅大黑猫 ♥"),
                 Background = accentBrush,
                 Foreground = new SolidColorBrush(Color.FromRgb(24, 20, 36)),
                 BorderThickness = new Thickness(0),

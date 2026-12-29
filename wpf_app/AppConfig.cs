@@ -43,6 +43,7 @@ namespace MadokaBlackCat
 
         public static int StageForAffection(int affection)
         {
+            if (affection >= 300) return 3;
             if (affection >= 200) return 2;
             if (affection >= 100) return 1;
             return 0;
@@ -51,7 +52,8 @@ namespace MadokaBlackCat
         public static int NextThresholdFor(int maxStage)
         {
             if (maxStage <= 0) return 100;
-            return 200;
+            if (maxStage == 1) return 200;
+            return 300;
         }
 
         private static string ConfigPath
@@ -85,7 +87,7 @@ namespace MadokaBlackCat
                 cfg.AlwaysOnTop = ReadBool(json, "always_on_top", true);
                 cfg.Affection = ReadInt(json, "affection", 0);
                 int byAff = StageForAffection(cfg.Affection);
-                cfg.MaxUnlockedStage = Math.Max(byAff, Math.Max(0, Math.Min(2, ReadInt(json, "max_unlocked_stage", byAff))));
+                cfg.MaxUnlockedStage = Math.Max(byAff, Math.Max(0, Math.Min(3, ReadInt(json, "max_unlocked_stage", byAff))));
                 cfg.SelectedStage = Math.Max(0, Math.Min(cfg.MaxUnlockedStage, ReadInt(json, "selected_stage", cfg.MaxUnlockedStage)));
                 cfg.LastX = ReadNullableDouble(json, "last_x");
                 cfg.LastFortuneDate = ReadString(json, "last_fortune_date", "");

@@ -31,7 +31,7 @@ class CatAnimator:
         self._scaled_cache: dict[tuple[str, str, int, int, int], list[QPixmap]] = {}
         self.scale = scale
         self.show_ribbon = show_ribbon
-        self.stage = max(0, min(2, stage))
+        self.stage = max(0, min(3, stage))
 
         self._current_anim = "idle"
         self._frame_index = 0
@@ -40,7 +40,7 @@ class CatAnimator:
         self._load_all_sheets()
 
     def _load_all_sheets(self) -> None:
-        for variant in ("cat", "cat_ribbon", "bigcat", "bigcat_ribbon", "tiger", "tiger_ribbon"):
+        for variant in ("cat", "cat_ribbon", "bigcat", "bigcat_ribbon", "tiger", "tiger_ribbon", "buffalo", "buffalo_ribbon"):
             self._raw_frames[variant] = {}
             for anim in ANIMATIONS:
                 sheet_path = resource_path("assets", variant, f"{anim}.png")
@@ -55,7 +55,7 @@ class CatAnimator:
 
     @staticmethod
     def _variant_for(stage: int, ribbon: bool) -> str:
-        base = "tiger" if stage == 2 else ("bigcat" if stage == 1 else "cat")
+        base = "buffalo" if stage == 3 else ("tiger" if stage == 2 else ("bigcat" if stage == 1 else "cat"))
         return f"{base}_ribbon" if ribbon else base
 
     def get_idle_preview(self, stage: int, ribbon: bool) -> QPixmap:
@@ -63,6 +63,8 @@ class CatAnimator:
 
     @property
     def stage_scale_factor(self) -> float:
+        if self.stage == 3:
+            return 1.30
         if self.stage == 2:
             return 1.22
         if self.stage == 1:
@@ -90,7 +92,7 @@ class CatAnimator:
         self.show_ribbon = enabled
 
     def set_stage(self, stage: int) -> None:
-        self.stage = max(0, min(2, stage))
+        self.stage = max(0, min(3, stage))
 
     def set_animation(self, anim: str) -> None:
         if anim not in ANIMATIONS:
@@ -102,6 +104,8 @@ class CatAnimator:
 
     def advance(self, dt_ms: int) -> None:
         duration = FRAME_DURATIONS_MS.get(self._current_anim, 200)
+        if self.stage == 3:
+            duration = int(duration * 1.75)
         self._elapsed_ms += dt_ms
         if self._elapsed_ms >= duration:
             steps = self._elapsed_ms // duration

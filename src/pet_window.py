@@ -71,6 +71,7 @@ class BlackCatPetWindow(QWidget):
         super().__init__()
         self.config = PetConfig.load()
         self.fsm = PetStateMachine()
+        self.fsm.buffalo_mode = self.config.selected_stage == 3
         self.voice = KittenVoice(enabled=self.config.sound_enabled, stage=self.config.selected_stage)
         self.animator = CatAnimator(
             scale=self.config.scale,
@@ -127,6 +128,17 @@ class BlackCatPetWindow(QWidget):
         self._timer.start(TICK_MS)
 
         self.say(get_time_greeting(), 3400)
+
+    @property
+    def _is_buffalo(self) -> bool:
+        return self.config.selected_stage == 3
+
+    def _run_with_buffalo_delay(self, fn) -> None:
+        if not self._is_buffalo:
+            fn()
+            return
+        self.say("……？", 750)
+        QTimer.singleShot(580, fn)
 
     @property
     def is_sleeping(self) -> bool:
@@ -267,8 +279,9 @@ class BlackCatPetWindow(QWidget):
         self.animator.advance(dt_ms)
 
         if self.fsm.state == PetState.WALK:
-            target_vx = 76.0 * self.config.scale * self.fsm.direction
-            self._vx += (target_vx - self._vx) * min(1.0, dt * 12.0)
+            speed_mult = 0.42 if self._is_buffalo else 1.0
+            target_vx = 76.0 * speed_mult * self.config.scale * self.fsm.direction
+            self._vx += (target_vx - self._vx) * min(1.0, dt * (5.0 if self._is_buffalo else 12.0))
             nx = int(round(self.x() + self._vx * dt))
             if nx <= surface_left:
                 nx = surface_left
@@ -277,7 +290,7 @@ class BlackCatPetWindow(QWidget):
                 nx = surface_right
                 self.fsm.direction = -1
             self.move(nx, surface_y)
-            self._walk_phase += dt * 10.5
+            self._walk_phase += dt * (5.2 if self._is_buffalo else 10.5)
         elif self.fsm.state == PetState.FALL:
             self._vy += 1280.0 * dt
             ny = int(round(self.y() + self._vy * dt))
@@ -318,11 +331,12 @@ class BlackCatPetWindow(QWidget):
             self._free_perch = False
             self.fsm.state = PetState.CHASE
             self.fsm.direction = 1 if dx > 0 else -1
-            target_vx = 148.0 * self.config.scale * self.fsm.direction
-            self._vx += (target_vx - self._vx) * min(1.0, dt * 10.0)
+            chase_mult = 0.38 if self._is_buffalo else 1.0
+            target_vx = 148.0 * chase_mult * self.config.scale * self.fsm.direction
+            self._vx += (target_vx - self._vx) * min(1.0, dt * (4.5 if self._is_buffalo else 10.0))
             nx = max(s_left, min(int(round(self.x() + self._vx * dt)), s_right))
             self.move(nx, s_y)
-            self._walk_phase += dt * 10.5
+            self._walk_phase += dt * (5.2 if self._is_buffalo else 10.5)
         elif self.fsm.state == PetState.CHASE:
             self._vx = 0.0
             self.fsm.set_state(PetState.IDLE, duration_ms=1500)
@@ -424,20 +438,28 @@ class BlackCatPetWindow(QWidget):
                 self._stroke_reversals += 1
             self._last_stroke_dx_sign = sign
         if now >= self._stroke_cooldown_until and self._stroke_distance >= 85 and self._stroke_reversals >= 2:
-            self._stroke_cooldown_until = now + 2.6
+            self._stroke_cooldown_until = now + (3.6 if self._is_buffalo else 2.6)
             self._stroke_distance = 0.0
             self._stroke_reversals = 0
-            if not self._add_affection(1):
-                if not self.is_perched:
-                    self.fsm.set_state(PetState.HAPPY, duration_ms=2200)
-                self._spawn_hearts(4)
-                self.voice.play_purr()
-                quotes = (
-                    ["呼噜呼噜…本虎勉强让你rua一会儿 ♥", "咕噜噜…好舒服嗷呜♪"]
-                    if self.config.selected_stage == 2
-                    else STROKE_QUOTES
-                )
-                self.say(random.choice(quotes), 2200)
+
+            def _do_stroke() -> None:
+                if not self._add_affection(1):
+                    if not self.is_perched:
+                        self.fsm.set_state(PetState.HAPPY, duration_ms=3200 if self._is_buffalo else 2200)
+                    self._spawn_hearts(4)
+                    self.voice.play_purr()
+                    quotes = (
+                        ["……嗯？（慢半拍）呼……好舒服哞 ♥", "慢慢摸……我不急……哞~~~"]
+                        if self._is_buffalo
+                        else (
+                            ["呼噜呼噜…本虎勉强让你rua一会儿 ♥", "咕噜噜…好舒服嗷呜♪"]
+                            if self.config.selected_stage == 2
+                            else STROKE_QUOTES
+                        )
+                    )
+                    self.say(random.choice(quotes), 2600)
+
+            self._run_with_buffalo_delay(_do_stroke)
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self._left_pressed:
@@ -486,6 +508,7 @@ class BlackCatPetWindow(QWidget):
 
             self.animator.set_stage(unlocked_now)
             self.voice.stage = unlocked_now
+            self.fsm.buffalo_mode = unlocked_now == 3
             self._update_geometry_for_scale()
             area = self._current_work_area()
             if not self.is_perched:
@@ -494,8 +517,10 @@ class BlackCatPetWindow(QWidget):
             self._spawn_hearts(12)
             self.voice.play_evolve_fanfare()
             self.say(
-                "嗷呜！！进化成奶凶黑色大老虎啦！！✨" if unlocked_now == 2 else "喵呜！！小黑猫长成优雅大黑猫啦！！✨",
-                3600,
+                "哞~~~~！！进化成憨憨黑水牛啦！！✨"
+                if unlocked_now == 3
+                else ("嗷呜！！进化成奶凶黑色大老虎啦！！✨" if unlocked_now == 2 else "喵呜！！小黑猫长成优雅大黑猫啦！！✨"),
+                3800,
             )
             self._show_evolution_dialog(unlocked_now)
             self.update()
@@ -525,6 +550,7 @@ class BlackCatPetWindow(QWidget):
         self.config.save()
         self.animator.set_stage(stage)
         self.voice.stage = stage
+        self.fsm.buffalo_mode = stage == 3
         self._update_geometry_for_scale()
         area = self._current_work_area()
         if not self.is_perched:
@@ -535,58 +561,89 @@ class BlackCatPetWindow(QWidget):
             self.say("变回软萌小黑猫啦~ 怀念小时候喵 ♥", 2400)
         elif stage == 1:
             self.say("优雅大黑猫闪亮登场喵♪", 2400)
-        else:
+        elif stage == 2:
             self.say("嗷呜！奶凶黑老虎出动啦！", 2400)
+        else:
+            if not self.is_perched:
+                self.fsm.set_state(PetState.EAT, duration_ms=7200)
+            self.say("哞~~~~ 慢悠悠地来吃口草啦……", 3200)
         self.update()
 
     def pet_cat(self) -> None:
         was_sleeping = self.fsm.state == PetState.SLEEP
-        if self._add_affection(1):
-            return
-        self._spawn_hearts(3)
-        if was_sleeping:
-            if not self.is_perched:
-                self.fsm.set_state(PetState.STRETCH, duration_ms=1720)
-            self.voice.play_sleepy()
-            self.say("唔喵…伸个大懒腰~♪", 2200)
-        else:
-            if not self.is_perched:
-                self.fsm.set_state(PetState.HAPPY)
-            self.voice.play_pet()
-            quotes = (
-                ["嗷呜~ ♥", "本大王勉强让你摸一下！", "呼噜噜…虎头也要摸摸♪", "才不是大猫咪呢嗷呜！"]
-                if self.config.selected_stage == 2
-                else PET_QUOTES
-            )
-            self.say(random.choice(quotes), 2200)
+
+        def _do_pet() -> None:
+            if self._add_affection(1):
+                return
+            self._spawn_hearts(3)
+            if was_sleeping:
+                if not self.is_perched:
+                    self.fsm.set_state(PetState.EAT if self._is_buffalo else PetState.STRETCH, duration_ms=6500 if self._is_buffalo else 1720)
+                self.voice.play_sleepy()
+                self.say(
+                    random.choice(["哞……睡醒了……先吃口草……", "……嗯？天亮了吗……哞~"])
+                    if self._is_buffalo
+                    else "唔喵…伸个大懒腰~♪",
+                    2600,
+                )
+            else:
+                if not self.is_perched:
+                    self.fsm.set_state(PetState.HAPPY, duration_ms=3200 if self._is_buffalo else 2300)
+                self.voice.play_pet()
+                quotes = (
+                    ["哞……（慢半拍才反应过来）", "……嗯？哦，在摸我呀，哞~ ♥", "慢点……让我先咽下这口草……", "哞~~~~ 不急，慢慢来 ♥"]
+                    if self._is_buffalo
+                    else (
+                        ["嗷呜~ ♥", "本大王勉强让你摸一下！", "呼噜噜…虎头也要摸摸♪", "才不是大猫咪呢嗷呜！"]
+                        if self.config.selected_stage == 2
+                        else PET_QUOTES
+                    )
+                )
+                self.say(random.choice(quotes), 2800 if self._is_buffalo else 2200)
+
+        self._run_with_buffalo_delay(_do_pet)
 
     def feed_cat(self) -> None:
-        if self._add_affection(2):
-            return
-        if not self.is_perched:
-            self.fsm.set_state(PetState.EAT)
-        self._spawn_hearts(2)
-        self.voice.play_eat()
-        quotes = (
-            ["嗷呜！大鱼干真香♪", "嚼嚼嚼…虎虎还要吃！", "幸福的味道 ♥"]
-            if self.config.selected_stage == 2
-            else EAT_QUOTES
-        )
-        self.say(random.choice(quotes), 2600)
+        def _do_feed() -> None:
+            if self._add_affection(2):
+                return
+            if not self.is_perched:
+                self.fsm.set_state(PetState.EAT, duration_ms=6800 if self._is_buffalo else 3100)
+            self._spawn_hearts(2)
+            self.voice.play_eat()
+            quotes = (
+                ["唔……新鲜青草……慢慢嚼……", "吧唧…吧唧…真香啊哞♪", "吃一口草，歇三秒……哞 ♥"]
+                if self._is_buffalo
+                else (
+                    ["嗷呜！大鱼干真香♪", "嚼嚼嚼…虎虎还要吃！", "幸福的味道 ♥"]
+                    if self.config.selected_stage == 2
+                    else EAT_QUOTES
+                )
+            )
+            self.say(random.choice(quotes), 2900 if self._is_buffalo else 2600)
+
+        self._run_with_buffalo_delay(_do_feed)
 
     def feed_and_pet_combo(self) -> None:
-        if self._add_affection(2):
-            return
-        if not self.is_perched:
-            self.fsm.set_state(PetState.EAT)
-        self._spawn_hearts(4)
-        self.voice.play_eat()
-        self.say(
-            "一边啃鱼干一边被摸头，本虎很满意 ♥"
-            if self.config.selected_stage == 2
-            else "一边吃小鱼干一边被摸头好幸福喵 ♥",
-            2600,
-        )
+        def _do_combo() -> None:
+            if self._add_affection(2):
+                return
+            if not self.is_perched:
+                self.fsm.set_state(PetState.EAT, duration_ms=7200 if self._is_buffalo else 3100)
+            self._spawn_hearts(4)
+            self.voice.play_eat()
+            self.say(
+                "一边慢慢吃草一边被摸头……哞~~~~ ♥"
+                if self._is_buffalo
+                else (
+                    "一边啃鱼干一边被摸头，本虎很满意 ♥"
+                    if self.config.selected_stage == 2
+                    else "一边吃小鱼干一边被摸头好幸福喵 ♥"
+                ),
+                2900 if self._is_buffalo else 2600,
+            )
+
+        self._run_with_buffalo_delay(_do_combo)
 
     def toggle_perch_pose(self) -> None:
         if self.is_perched:

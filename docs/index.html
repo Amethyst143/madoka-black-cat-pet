@@ -332,6 +332,7 @@
       margin-top: 6px;
     }
     .seg-grid.three { grid-template-columns: repeat(3, 1fr); }
+    .seg-grid.two { grid-template-columns: repeat(2, 1fr); }
     .seg-btn {
       padding: 7px 0;
       border-radius: 10px;
@@ -489,10 +490,11 @@
             <span id="stageProgNum" style="color:var(--accent); font-size:11.5px; font-weight:600;">0 / 100</span>
           </div>
           <div class="prog-track" id="stageProgTrack"><div class="prog-fill" id="stageProgFill"></div></div>
-          <div class="seg-grid three" id="stageGrid">
+          <div class="seg-grid two" id="stageGrid">
             <button class="seg-btn active" data-stage="0">🐱 小黑猫</button>
             <button class="seg-btn" data-stage="1" disabled>🔒 ???</button>
             <button class="seg-btn" data-stage="2" disabled>🔒 ???</button>
+            <button class="seg-btn" data-stage="3" disabled>🔒 ???</button>
           </div>
         </div>
         <div class="divider"></div>
@@ -583,16 +585,17 @@
       lastFortuneDate: ''
     }, JSON.parse(localStorage.getItem(CFG_KEY) || '{}'));
 
-    function stageForAffection(aff) { return aff >= 200 ? 2 : (aff >= 100 ? 1 : 0); }
-    function nextThresholdFor(maxSt) { return maxSt <= 0 ? 100 : 200; }
-    function stageScaleFactor() { return config.selectedStage === 2 ? 1.22 : (config.selectedStage === 1 ? 1.14 : 1.0); }
+    function stageForAffection(aff) { return aff >= 300 ? 3 : (aff >= 200 ? 2 : (aff >= 100 ? 1 : 0)); }
+    function nextThresholdFor(maxSt) { return maxSt <= 0 ? 100 : (maxSt === 1 ? 200 : 300); }
+    function stageScaleFactor() { return config.selectedStage === 3 ? 1.30 : (config.selectedStage === 2 ? 1.22 : (config.selectedStage === 1 ? 1.14 : 1.0)); }
+    function isBuffalo() { return config.selectedStage === 3; }
     function currentVariantKey() {
-      const base = config.selectedStage === 2 ? 'tiger' : (config.selectedStage === 1 ? 'bigcat' : 'cat');
+      const base = config.selectedStage === 3 ? 'buffalo' : (config.selectedStage === 2 ? 'tiger' : (config.selectedStage === 1 ? 'bigcat' : 'cat'));
       return config.showRibbon ? (base + '_ribbon') : base;
     }
 
     // Sync unlocked stage from persisted affection
-    config.maxUnlockedStage = Math.max(stageForAffection(config.affection), Math.max(0, Math.min(2, config.maxUnlockedStage || 0)));
+    config.maxUnlockedStage = Math.max(stageForAffection(config.affection), Math.max(0, Math.min(3, config.maxUnlockedStage || 0)));
     config.selectedStage = Math.max(0, Math.min(config.maxUnlockedStage, config.selectedStage || 0));
 
     function saveConfig() {
@@ -718,6 +721,44 @@
         return norm(out, 0.56);
       }
 
+      function synthMoo(dur = 1.15, pitchScale = 1.0) {
+        const n = Math.floor(SR * dur), out = new Float32Array(n);
+        const bp1 = biquad(), bp2 = biquad(), bp3 = biquad(), lp = biquad();
+        setLP(lp, 1650, 0.75);
+        let phase = 0, seed = 909;
+        const rand = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+        for (let i = 0; i < n; i++) {
+          const t = i / n, sec = i / SR;
+          let f = curve(t, 94 * pitchScale, 124 * pitchScale, 82 * pitchScale, 0.38) + Math.sin(2 * Math.PI * 4.2 * sec) * 2.4;
+          phase += f / SR; if (phase >= 1) phase -= 1;
+          const p2 = 2 * Math.PI * phase;
+          const gl = 0.46*Math.sin(p2) + 0.34*Math.sin(2*p2) + 0.26*Math.sin(3*p2) + 0.20*Math.sin(4*p2)
+                   + 0.15*Math.sin(5*p2) + 0.11*Math.sin(6*p2) + 0.08*Math.sin(7*p2) + 0.05*Math.sin(8*p2);
+          const src = gl + rand() * 0.06;
+          if ((i & 15) === 0) {
+            setBP(bp1, curve(t, 260, 450, 290, 0.42), 3.6);
+            setBP(bp2, curve(t, 760, 1080, 720, 0.45), 4.5);
+            setBP(bp3, curve(t, 1650, 1850, 1450, 0.45), 5.0);
+          }
+          const y = proc(lp, 1.9*proc(bp1, src) + 1.25*proc(bp2, src) + 0.35*proc(bp3, src));
+          let env;
+          if (t < 0.18) env = Math.sin((t / 0.18) * Math.PI * 0.5);
+          else if (t < 0.74) env = 1.0 - 0.15 * ((t - 0.18) / 0.56);
+          else env = 0.85 * Math.cos(((t - 0.74) / 0.26) * Math.PI * 0.5);
+          out[i] = y * env;
+        }
+        return norm(out, 0.76);
+      }
+
+      function synthGrassChew(dur = 0.16, s0 = 19) {
+        const n = Math.floor(SR * dur), out = new Float32Array(n);
+        const bp = biquad(); setBP(bp, 1450, 1.4);
+        let seed = s0;
+        const rand = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+        for (let i = 0; i < n; i++) out[i] = proc(bp, rand()) * Math.sin((i / n) * Math.PI);
+        return norm(out, 0.38);
+      }
+
       function synthCrunch(dur = 0.075, s0 = 19) {
         const n = Math.floor(SR * dur), out = new Float32Array(n);
         const bp = biquad(); setBP(bp, 2450, 1.8);
@@ -748,24 +789,40 @@
       return {
         unlock,
         pet: () => {
+          if (isBuffalo()) { playSamples(synthMoo(1.15, 0.96 + Math.random() * 0.08)); return; }
           const p = jp(), fs = stageFS();
           if (config.selectedStage === 2) playSamples(synthMeow(0.52, 460*p, 720*p, 420*p, 0.34, 26, 22, [520,1120,580], [2500,1880,1220], fs));
           else playSamples(synthMeow(0.46, 540*p, 830*p, 565*p, 0.36, 0, 0, [520,1120,580], [2500,1880,1220], fs));
         },
-        purr: () => playSamples(synthPurr(1.15, config.selectedStage)),
-        eat: () => { const p = jp(), fs = stageFS(); playSamples(concat([synthMeow(0.24, 620*p, 900*p, 720*p, 0.45, 0, 0, [520,1120,580], [2500,1880,1220], fs), silence(0.05), synthCrunch(0.075, 19), silence(0.065), synthCrunch(0.075, 31), silence(0.065), synthCrunch(0.075, 47)])); },
-        trill: () => { const p = jp(), fs = stageFS(); playSamples(synthMeow(0.44, 550*p, 950*p, 840*p, 0.58, 30, 28, [520,1120,580], [2500,1880,1220], fs)); },
-        sleepy: () => { const p = jp() * 0.94, fs = stageFS(); playSamples(synthMeow(0.58, 480*p, 590*p, 395*p, 0.28, 0, 0, [460,860,500], [2150,1580,1080], fs)); },
+        purr: () => {
+          if (isBuffalo()) { playSamples(synthMoo(1.35, 0.88)); return; }
+          playSamples(synthPurr(1.15, config.selectedStage));
+        },
+        eat: () => {
+          if (isBuffalo()) { playSamples(concat([synthMoo(0.75, 0.92), silence(0.14), synthGrassChew(0.16, 19), silence(0.18), synthGrassChew(0.16, 37)])); return; }
+          const p = jp(), fs = stageFS(); playSamples(concat([synthMeow(0.24, 620*p, 900*p, 720*p, 0.45, 0, 0, [520,1120,580], [2500,1880,1220], fs), silence(0.05), synthCrunch(0.075, 19), silence(0.065), synthCrunch(0.075, 31), silence(0.065), synthCrunch(0.075, 47)]));
+        },
+        trill: () => {
+          if (isBuffalo()) { playSamples(synthMoo(1.05, 1.04)); return; }
+          const p = jp(), fs = stageFS(); playSamples(synthMeow(0.44, 550*p, 950*p, 840*p, 0.58, 30, 28, [520,1120,580], [2500,1880,1220], fs));
+        },
+        sleepy: () => {
+          if (isBuffalo()) { playSamples(synthMoo(1.30, 0.84)); return; }
+          const p = jp() * 0.94, fs = stageFS(); playSamples(synthMeow(0.58, 480*p, 590*p, 395*p, 0.28, 0, 0, [460,860,500], [2150,1580,1080], fs));
+        },
         playful: () => {
+          if (isBuffalo()) { playSamples(synthMoo(0.95, 1.06)); return; }
           const p = jp(), fs = stageFS();
           if (config.selectedStage === 2) playSamples(concat([synthMeow(0.22, 520*p, 780*p, 520*p, 0.45, 28, 26, [520,1120,580], [2500,1880,1220], fs), silence(0.04), synthMeow(0.32, 620*p, 840*p, 380*p, 0.32, 24, 24, [520,1120,580], [2500,1880,1220], fs)]));
           else playSamples(concat([synthMeow(0.18, 660*p, 920*p, 780*p, 0.50, 0, 0, [520,1120,580], [2500,1880,1220], fs), silence(0.035), synthMeow(0.25, 780*p, 980*p, 540*p, 0.34, 0, 0, [520,1120,580], [2500,1880,1220], fs)]));
         },
         evolveFanfare: () => {
           const p = stagePitch(), fs = stageFS();
-          const voice = config.selectedStage === 2
-            ? synthMeow(0.58, 440*p, 780*p, 390*p, 0.38, 26, 28, [520,1120,580], [2500,1880,1220], fs)
-            : synthMeow(0.50, 560*p, 920*p, 640*p, 0.46, 28, 22, [520,1120,580], [2500,1880,1220], fs);
+          const voice = isBuffalo()
+            ? synthMoo(1.35, 0.96)
+            : (config.selectedStage === 2
+              ? synthMeow(0.58, 440*p, 780*p, 390*p, 0.38, 26, 28, [520,1120,580], [2500,1880,1220], fs)
+              : synthMeow(0.50, 560*p, 920*p, 640*p, 0.46, 28, 22, [520,1120,580], [2500,1880,1220], fs));
           playSamples(concat([synthChime(0.11, 523.25), synthChime(0.11, 659.25), synthChime(0.11, 783.99), synthChime(0.22, 1046.50), silence(0.06), voice]));
         }
       };
@@ -814,7 +871,7 @@
     // =========================================================================
     const ANIMS = ['idle','walk','chase','sleep','drag','happy','eat','groom','perch','stretch'];
     const FRAME_MS = { idle:320, walk:165, chase:135, sleep:520, drag:140, happy:190, eat:210, groom:250, perch:320, stretch:215 };
-    const VARIANTS = ['cat', 'cat_ribbon', 'bigcat', 'bigcat_ribbon', 'tiger', 'tiger_ribbon'];
+    const VARIANTS = ['cat', 'cat_ribbon', 'bigcat', 'bigcat_ribbon', 'tiger', 'tiger_ribbon', 'buffalo', 'buffalo_ribbon'];
     const sprites = {};
 
     for (const v of VARIANTS) {
@@ -953,8 +1010,35 @@
       }
     }
 
+    function runWithBuffaloDelay(fn) {
+      if (!isBuffalo()) { fn(); return; }
+      say('……？', 750);
+      setTimeout(fn, 580);
+    }
+
     function decideNextState() {
       if (cat.perched) { setState('perch'); return; }
+      if (isBuffalo()) {
+        const rb = Math.random() * 100;
+        if (cat.state === 'eat') {
+          if (rb < 48) setState('groom', 5200 + Math.random() * 3600);
+          else if (rb < 74) setState('eat', 5600 + Math.random() * 4000);
+          else if (rb < 88) setState('idle', 4800 + Math.random() * 3200);
+          else setState('walk', 4200 + Math.random() * 3400);
+        } else if (cat.state === 'groom') {
+          if (rb < 46) setState('eat', 5600 + Math.random() * 4000);
+          else if (rb < 70) setState('idle', 4800 + Math.random() * 3200);
+          else if (rb < 85) setState('walk', 4200 + Math.random() * 3400);
+          else setState('sleep', 11000 + Math.random() * 8000);
+        } else {
+          if (rb < 44) setState('eat', 5600 + Math.random() * 4000);
+          else if (rb < 68) setState('groom', 5200 + Math.random() * 3600);
+          else if (rb < 82) setState('walk', 4500 + Math.random() * 3300);
+          else if (rb < 92) setState('idle', 4800 + Math.random() * 3400);
+          else setState('sleep', 11000 + Math.random() * 8000);
+        }
+        return;
+      }
       const r = Math.random() * 100;
       const h = new Date().getHours();
       const sleepyBonus = (h >= 23 || h < 5) ? 24 : 12;
@@ -1049,7 +1133,7 @@
       const progNum = document.getElementById('stageProgNum');
       const progTrack = document.getElementById('stageProgTrack');
       const progFill = document.getElementById('stageProgFill');
-      if (maxSt < 2) {
+      if (maxSt < 3) {
         const target = nextThresholdFor(maxSt);
         progLbl.textContent = '🌱 下一阶段形态：???';
         progNum.textContent = `${Math.min(config.affection, target)} / ${target}`;
@@ -1060,7 +1144,7 @@
         progNum.textContent = 'MAX';
         progTrack.style.display = 'none';
       }
-      const stageLabels = ['🐱 小黑猫', '🐈 大黑猫', '🐯 黑老虎'];
+      const stageLabels = ['🐱 小黑猫', '🐈 大黑猫', '🐯 黑老虎', '🐃 黑水牛'];
       document.querySelectorAll('#stageGrid .seg-btn').forEach(b => {
         const idx = parseInt(b.dataset.stage, 10);
         const unlocked = idx <= maxSt;
@@ -1137,7 +1221,7 @@
         squish(0.86, 1.18, -14, 6);
         spawnHearts(12);
         KittenVoice.evolveFanfare();
-        say(unlockedNow === 2 ? '嗷呜！！进化成奶凶黑色大老虎啦！！✨' : '喵呜！！小黑猫长成优雅大黑猫啦！！✨', 3600);
+        say(unlockedNow === 3 ? '哞~~~~！！进化成憨憨黑水牛啦！！✨' : (unlockedNow === 2 ? '嗷呜！！进化成奶凶黑色大老虎啦！！✨' : '喵呜！！小黑猫长成优雅大黑猫啦！！✨'), 3800);
         showEvolutionModal(unlockedNow);
         syncUI();
         return true;
@@ -1148,15 +1232,17 @@
     }
 
     function showEvolutionModal(stage) {
-      const base = stage === 2 ? 'tiger' : 'bigcat';
+      const base = stage === 3 ? 'buffalo' : (stage === 2 ? 'tiger' : 'bigcat');
       const vKey = config.showRibbon ? (base + '_ribbon') : base;
-      document.getElementById('evolveBadge').textContent = stage === 2 ? '👑 终极形态进化解锁！' : '✨ 成长形态进化解锁！';
+      document.getElementById('evolveBadge').textContent = stage === 3 ? '🐃 隐藏终极形态解锁！' : (stage === 2 ? '👑 终极形态进化解锁！' : '✨ 成长形态进化解锁！');
       document.getElementById('evolveImg').src = `assets/${vKey}/idle.png`;
-      document.getElementById('evolveTitle').textContent = stage === 2 ? '进化成了「奶凶黑色大老虎」！' : '小黑猫长成「优雅大黑猫」啦！';
-      document.getElementById('evolveDesc').textContent = stage === 2
-        ? '好感度突破 200！额头长出了淡淡的「王」字虎纹，连叫声都变成了奶凶的「嗷呜~」，但依然最喜欢蹭你手心 ♥'
-        : '好感度突破 100！在你的陪伴下，小黑猫长高了，尾巴变得毛茸茸，叫声也更温柔啦♪';
-      document.getElementById('btnCloseEvolution').textContent = stage === 2 ? '摸摸奶凶大老虎 ♥' : '摸摸优雅大黑猫 ♥';
+      document.getElementById('evolveTitle').textContent = stage === 3 ? '进化成了「憨憨黑水牛」！！' : (stage === 2 ? '进化成了「奶凶黑色大老虎」！' : '小黑猫长成「优雅大黑猫」啦！');
+      document.getElementById('evolveDesc').textContent = stage === 3
+        ? '好感度突破 300！连大老虎都佛系进化成了一头慢悠悠的黑水牛——它反应总是慢半拍，平时最爱在屏幕上慢慢吃青草，还会发出低沉温柔的「哞~~~」 ♥'
+        : (stage === 2
+          ? '好感度突破 200！额头长出了淡淡的「王」字虎纹，连叫声都变成了奶凶的「嗷呜~」，但依然最喜欢蹭你手心 ♥'
+          : '好感度突破 100！在你的陪伴下，小黑猫长高了，尾巴变得毛茸茸，叫声也更温柔啦♪');
+      document.getElementById('btnCloseEvolution').textContent = stage === 3 ? '摸摸憨憨黑水牛 ♥' : (stage === 2 ? '摸摸奶凶大老虎 ♥' : '摸摸优雅大黑猫 ♥');
       document.getElementById('evolutionModal').classList.add('open');
     }
 
@@ -1171,39 +1257,53 @@
       KittenVoice.pet();
       if (idx === 0) say('变回软萌小黑猫啦~ 怀念小时候喵 ♥', 2400);
       else if (idx === 1) say('优雅大黑猫闪亮登场喵♪', 2400);
-      else say('嗷呜！奶凶黑老虎出动啦！', 2400);
+      else if (idx === 2) say('嗷呜！奶凶黑老虎出动啦！', 2400);
+      else {
+        if (!cat.perched) setState('eat', 7200);
+        say('哞~~~~ 慢悠悠地来吃口草啦……', 3200);
+      }
     }
 
     function petCat() {
       const wasSleeping = cat.state === 'sleep';
-      if (addAffection(1)) return;
-      squish(0.92, 1.09, -7, Math.random() < 0.5 ? -4.5 : 4.5);
-      spawnHearts(3);
-      if (wasSleeping) {
-        if (!cat.perched) setState('stretch', 1720);
-        KittenVoice.sleepy();
-        say(pick(['唔喵…伸个大懒腰~♪', '睡醒啦，伸伸懒腰~']), 2200);
-      } else {
-        if (!cat.perched) setState('happy');
-        KittenVoice.pet();
-        say(config.selectedStage === 2
-          ? pick(['嗷呜~ ♥', '本大王勉强让你摸一下！', '呼噜噜…虎头也要摸摸♪', '才不是大猫咪呢嗷呜！'])
-          : pick(['喵~ ♥', '呼噜呼噜…', '摸摸头真舒服喵', '才不是丘比呢喵！', '蹭蹭你~']), 2200);
-      }
-      syncUI();
+      runWithBuffaloDelay(() => {
+        if (addAffection(1)) return;
+        squish(isBuffalo() ? 0.96 : 0.92, isBuffalo() ? 1.04 : 1.09, isBuffalo() ? -2.5 : -7, Math.random() < 0.5 ? -3.5 : 3.5);
+        spawnHearts(3);
+        if (wasSleeping) {
+          if (!cat.perched) setState(isBuffalo() ? 'eat' : 'stretch', isBuffalo() ? 6500 : 1720);
+          KittenVoice.sleepy();
+          say(isBuffalo()
+            ? pick(['哞……睡醒了……先吃口草……', '……嗯？天亮了吗……哞~'])
+            : pick(['唔喵…伸个大懒腰~♪', '睡醒啦，伸伸懒腰~']), 2600);
+        } else {
+          if (!cat.perched) setState('happy', isBuffalo() ? 3200 : 2300);
+          KittenVoice.pet();
+          say(isBuffalo()
+            ? pick(['哞……（慢半拍才反应过来）', '……嗯？哦，在摸我呀，哞~ ♥', '慢点……让我先咽下这口草……', '哞~~~~ 不急，慢慢来 ♥'])
+            : (config.selectedStage === 2
+              ? pick(['嗷呜~ ♥', '本大王勉强让你摸一下！', '呼噜噜…虎头也要摸摸♪', '才不是大猫咪呢嗷呜！'])
+              : pick(['喵~ ♥', '呼噜呼噜…', '摸摸头真舒服喵', '才不是丘比呢喵！', '蹭蹭你~'])), 2600);
+        }
+        syncUI();
+      });
     }
 
     function feedCat(combo = false) {
-      if (addAffection(2)) return;
-      if (!cat.perched) setState('eat');
-      squish(1.08, 0.92, -4, 3);
-      spawnHearts(combo ? 4 : 2);
-      KittenVoice.eat();
-      if (config.selectedStage === 2)
-        say(combo ? '一边啃鱼干一边被摸头，本虎很满意 ♥' : pick(['嗷呜！大鱼干真香♪', '嚼嚼嚼…虎虎还要吃！', '幸福的味道 ♥']), 2600);
-      else
-        say(combo ? '一边吃小鱼干一边被摸头好幸福喵 ♥' : pick(['小鱼干真好吃♪', '嚼嚼嚼…喵！', '幸福的味道 ♥']), 2600);
-      syncUI();
+      runWithBuffaloDelay(() => {
+        if (addAffection(2)) return;
+        if (!cat.perched) setState('eat', isBuffalo() ? 6800 : 3100);
+        squish(1.06, 0.94, -3, 2);
+        spawnHearts(combo ? 4 : 2);
+        KittenVoice.eat();
+        if (isBuffalo())
+          say(combo ? '一边慢慢吃草一边被摸头……哞~~~~ ♥' : pick(['唔……新鲜青草……慢慢嚼……', '吧唧…吧唧…真香啊哞♪', '吃一口草，歇三秒……哞 ♥']), 2900);
+        else if (config.selectedStage === 2)
+          say(combo ? '一边啃鱼干一边被摸头，本虎很满意 ♥' : pick(['嗷呜！大鱼干真香♪', '嚼嚼嚼…虎虎还要吃！', '幸福的味道 ♥']), 2600);
+        else
+          say(combo ? '一边吃小鱼干一边被摸头好幸福喵 ♥' : pick(['小鱼干真好吃♪', '嚼嚼嚼…喵！', '幸福的味道 ♥']), 2600);
+        syncUI();
+      });
     }
 
     function openFortune() {
@@ -1392,17 +1492,21 @@
         strokeSign = s;
       }
       if (now >= strokeCooldown && strokeDist >= 80 && strokeRevs >= 2) {
-        strokeCooldown = now + 2600;
+        strokeCooldown = now + (isBuffalo() ? 3600 : 2600);
         strokeDist = 0; strokeRevs = 0;
-        if (!addAffection(1)) {
-          if (!cat.perched) setState('happy', 2200);
-          squish(1.08, 0.92, -4, Math.random() < 0.5 ? -4 : 4);
-          spawnHearts(4);
-          KittenVoice.purr();
-          say(config.selectedStage === 2
-            ? pick(['呼噜呼噜…本虎勉强让你rua一会儿 ♥', '咕噜噜…好舒服嗷呜♪'])
-            : pick(['呼噜呼噜…好舒服喵 ♥', '再多摸摸我嘛~ ♥', '咪呜…要融化啦♪']), 2200);
-        }
+        runWithBuffaloDelay(() => {
+          if (!addAffection(1)) {
+            if (!cat.perched) setState('happy', isBuffalo() ? 3200 : 2200);
+            squish(1.06, 0.94, isBuffalo() ? -2 : -4, Math.random() < 0.5 ? -3 : 3);
+            spawnHearts(4);
+            KittenVoice.purr();
+            say(isBuffalo()
+              ? pick(['……嗯？（慢半拍）呼……好舒服哞 ♥', '慢慢摸……我不急……哞~~~'])
+              : (config.selectedStage === 2
+                ? pick(['呼噜呼噜…本虎勉强让你rua一会儿 ♥', '咕噜噜…好舒服嗷呜♪'])
+                : pick(['呼噜呼噜…好舒服喵 ♥', '再多摸摸我嘛~ ♥', '咪呜…要融化啦♪'])), 2600);
+          }
+        });
         return true;
       }
       return false;
@@ -1564,11 +1668,11 @@
             cat.perched = false;
             cat.state = 'chase';
             cat.dir = dx > 0 ? 1 : -1;
-            const tvx = 152 * config.scale * cat.dir;
-            cat.vx += (tvx - cat.vx) * Math.min(1, dt * 10);
+            const tvx = 152 * (isBuffalo() ? 0.38 : 1.0) * config.scale * cat.dir;
+            cat.vx += (tvx - cat.vx) * Math.min(1, dt * (isBuffalo() ? 4.5 : 10));
             cat.x = Math.max(minX, Math.min(maxX, cat.x + cat.vx * dt));
             cat.y = fy;
-            cat.walkPhase += dt * 10.5;
+            cat.walkPhase += dt * (isBuffalo() ? 5.2 : 10.5);
           } else if (cat.state === 'chase') {
             cat.vx = 0;
             setState('idle', 1400);
@@ -1584,13 +1688,13 @@
 
       // Movement & physics
       if (cat.state === 'walk') {
-        const tvx = 76 * config.scale * cat.dir;
-        cat.vx += (tvx - cat.vx) * Math.min(1, dt * 12);
+        const tvx = 76 * (isBuffalo() ? 0.42 : 1.0) * config.scale * cat.dir;
+        cat.vx += (tvx - cat.vx) * Math.min(1, dt * (isBuffalo() ? 5 : 12));
         cat.x += cat.vx * dt;
         if (cat.x <= minX) { cat.x = minX; cat.dir = 1; cat.vx = Math.abs(cat.vx) * 0.4; }
         else if (cat.x >= maxX) { cat.x = maxX; cat.dir = -1; cat.vx = -Math.abs(cat.vx) * 0.4; }
         cat.y = fy;
-        cat.walkPhase += dt * 10.5;
+        cat.walkPhase += dt * (isBuffalo() ? 5.2 : 10.5);
       } else if (cat.state === 'fall') {
         cat.vy += 1280 * dt;
         cat.y += cat.vy * dt;
@@ -1611,7 +1715,7 @@
       const animName = cat.state === 'fall' ? 'drag' : cat.state;
       if (cat.anim !== animName) { cat.anim = animName; cat.frameIdx = 0; cat.frameElapsed = 0; }
       cat.frameElapsed += dtMs;
-      const fDur = FRAME_MS[cat.anim] || 200;
+      const fDur = (FRAME_MS[cat.anim] || 200) * (isBuffalo() ? 1.75 : 1.0);
       const variant = currentVariantKey();
       const sheet = sprites[variant][cat.anim];
       const fw = cat.anim === 'perch' ? 184 : 160;
@@ -1661,7 +1765,13 @@
       } else if (cat.state === 'chase') {
         const h = Math.abs(Math.sin(cat.walkPhase)); extraY = -h * 3.6 * config.scale; bSY = 1 + (h - 0.5) * 0.032; bSX = 1 - (h - 0.5) * 0.025;
       } else if (cat.state === 'eat') {
-        const n = Math.max(0, Math.sin(cat.breathPhase * 4.5)); bSY = 1 - n * 0.045; bSX = 1 + n * 0.035; extraTilt = n * 3.0;
+        if (isBuffalo()) {
+          const n = Math.max(0, Math.sin(cat.breathPhase * 1.45)); bSY = 1 - n * 0.028; bSX = 1 + n * 0.022; extraTilt = n * 1.6;
+        } else {
+          const n = Math.max(0, Math.sin(cat.breathPhase * 4.5)); bSY = 1 - n * 0.045; bSX = 1 + n * 0.035; extraTilt = n * 3.0;
+        }
+      } else if (cat.state === 'groom' && isBuffalo()) {
+        const n = Math.max(0, Math.sin(cat.breathPhase * 1.35)); bSY = 1 - n * 0.024; bSX = 1 + n * 0.024;
       } else if (cat.state === 'happy') {
         const h = Math.abs(Math.sin(cat.breathPhase * 3.2)); extraY = -h * 5 * config.scale; extraTilt = Math.sin(cat.breathPhase * 3.2) * 3.2;
       }

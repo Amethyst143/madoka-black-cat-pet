@@ -42,7 +42,7 @@ namespace MadokaBlackCat
         {
             Scale = scale;
             ShowRibbon = showRibbon;
-            Stage = Math.Max(0, Math.Min(2, stage));
+            Stage = Math.Max(0, Math.Min(3, stage));
             LoadAll();
         }
 
@@ -65,7 +65,7 @@ namespace MadokaBlackCat
         private void LoadAll()
         {
             var asm = Assembly.GetExecutingAssembly();
-            foreach (string variant in new[] { "cat", "cat_ribbon", "bigcat", "bigcat_ribbon", "tiger", "tiger_ribbon" })
+            foreach (string variant in new[] { "cat", "cat_ribbon", "bigcat", "bigcat_ribbon", "tiger", "tiger_ribbon", "buffalo", "buffalo_ribbon" })
             {
                 foreach (string anim in Animations)
                 {
@@ -97,7 +97,7 @@ namespace MadokaBlackCat
 
         private static string VariantPrefix(int stage, bool ribbon)
         {
-            string basePrefix = (stage == 2) ? "tiger" : (stage == 1 ? "bigcat" : "cat");
+            string basePrefix = (stage == 3) ? "buffalo" : ((stage == 2) ? "tiger" : (stage == 1 ? "bigcat" : "cat"));
             return ribbon ? (basePrefix + "_ribbon") : basePrefix;
         }
 
@@ -111,6 +111,7 @@ namespace MadokaBlackCat
         {
             get
             {
+                if (Stage == 3) return 1.30;
                 if (Stage == 2) return 1.22;
                 if (Stage == 1) return 1.14;
                 return 1.0;
@@ -131,6 +132,7 @@ namespace MadokaBlackCat
         public void Advance(int dtMs)
         {
             int dur = FrameDurationsMs[_currentAnim];
+            if (Stage == 3) dur = (int)(dur * 1.75); // Unhurried slow buffalo cadence!
             _elapsedMs += dtMs;
             if (_elapsedMs >= dur)
             {

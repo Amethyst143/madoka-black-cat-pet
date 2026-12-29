@@ -34,7 +34,9 @@ class EvolutionCardDialog(QWidget):
         lay.setContentsMargins(20, 18, 20, 18)
         lay.setSpacing(10)
 
-        badge = QLabel("👑 终极形态进化解锁！" if new_stage == 2 else "✨ 成长形态进化解锁！")
+        badge = QLabel(
+            "🐃 隐藏终极形态解锁！" if new_stage == 3 else ("👑 终极形态进化解锁！" if new_stage == 2 else "✨ 成长形态进化解锁！")
+        )
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         badge.setStyleSheet(
             f"color: {accent}; background: rgba(255,255,255,20); border: 1px solid {accent}; "
@@ -56,15 +58,23 @@ class EvolutionCardDialog(QWidget):
             )
         lay.addWidget(avatar, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        title = QLabel("进化成了「奶凶黑色大老虎」！" if new_stage == 2 else "小黑猫长成「优雅大黑猫」啦！")
+        title = QLabel(
+            "进化成了「憨憨黑水牛」！！"
+            if new_stage == 3
+            else ("进化成了「奶凶黑色大老虎」！" if new_stage == 2 else "小黑猫长成「优雅大黑猫」啦！")
+        )
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setStyleSheet("color: #FFF8F0; font-size: 15px; font-weight: 700; border: none; background: transparent;")
         lay.addWidget(title)
 
         desc_text = (
-            "好感度突破 200！额头长出了淡淡的「王」字虎纹，连叫声都变成了奶凶的「嗷呜~」，但依然最喜欢蹭你手心 ♥"
-            if new_stage == 2
-            else "好感度突破 100！在你的陪伴下，小黑猫长高了，尾巴变得毛茸茸，叫声也更温柔啦♪"
+            "好感度突破 300！连大老虎都佛系进化成了一头慢悠悠的黑水牛——它反应总是慢半拍，平时最爱在桌面上慢慢吃青草，还会发出低沉温柔的「哞~~~」 ♥"
+            if new_stage == 3
+            else (
+                "好感度突破 200！额头长出了淡淡的「王」字虎纹，连叫声都变成了奶凶的「嗷呜~」，但依然最喜欢蹭你手心 ♥"
+                if new_stage == 2
+                else "好感度突破 100！在你的陪伴下，小黑猫长高了，尾巴变得毛茸茸，叫声也更温柔啦♪"
+            )
         )
         desc = QLabel(desc_text)
         desc.setWordWrap(True)
@@ -81,7 +91,9 @@ class EvolutionCardDialog(QWidget):
         )
         lay.addWidget(tip)
 
-        ok_btn = QPushButton("摸摸奶凶大老虎 ♥" if new_stage == 2 else "摸摸优雅大黑猫 ♥")
+        ok_btn = QPushButton(
+            "摸摸憨憨黑水牛 ♥" if new_stage == 3 else ("摸摸奶凶大老虎 ♥" if new_stage == 2 else "摸摸优雅大黑猫 ♥")
+        )
         ok_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         ok_btn.setStyleSheet(
             f"QPushButton {{ background: {accent}; color: #181424; border: none; border-radius: 12px; "
